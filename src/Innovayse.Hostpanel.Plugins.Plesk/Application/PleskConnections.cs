@@ -22,7 +22,7 @@ public static class PleskConnections
     {
         ArgumentNullException.ThrowIfNull(server);
         if (string.IsNullOrWhiteSpace(server.AccessHash) || string.IsNullOrWhiteSpace(server.Hostname)
-            || PleskInputRules.HasControlCharacter(server.AccessHash))
+            || !PleskInputRules.IsSendable(server.AccessHash))
         {
             return null;
         }

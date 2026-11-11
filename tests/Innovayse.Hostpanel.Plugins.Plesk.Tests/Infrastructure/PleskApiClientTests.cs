@@ -18,6 +18,19 @@ public sealed class PleskApiClientTests
         return (new PleskApiClient(new StubPanelTransport(server), new CapturingLogger<PleskApiClient>()), server);
     }
 
+    /// <summary>A reply past the size cap is refused, so a hostile endpoint cannot make the plugin hold it in memory.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Request_Throws_WhenTheReplyIsLargerThanTheCap()
+    {
+        var (client, server) = Build();
+        server.Enqueue(new string('a', (int)PleskApiClient.MaxResponseBytes + 1));
+
+        var act = () => client.FindCustomerAsync(new PleskConnection("https://plesk.example.com:8443", "key"), "user", CancellationToken.None);
+
+        await act.Should().ThrowAsync<PleskApiException>();
+    }
+
     /// <summary>A key that cannot be an HTTP header value is reported as the plugin's own exception, and nothing is sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

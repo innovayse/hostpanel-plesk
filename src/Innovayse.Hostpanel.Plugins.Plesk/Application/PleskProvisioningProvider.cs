@@ -35,15 +35,15 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// by its own rules, which is the right place to decide it; the plugin invents no outcome for it.
 /// </para>
 /// <para>
-/// <b>Refusal reasons.</b> Input the XML API cannot carry (a control character in a user name, domain, password or package)
-/// is refused before anything is sent, as <see cref="PanelRefusalReason.UsernameInvalid"/>,
+/// <b>Refusal reasons.</b> Input the XML API cannot carry (see <see cref="PleskInputRules"/>) in a user name, domain,
+/// password or package is refused before anything is sent, as <see cref="PanelRefusalReason.UsernameInvalid"/>,
 /// <see cref="PanelRefusalReason.DomainInvalid"/>, <see cref="PanelRefusalReason.PasswordRejected"/> or
 /// <see cref="PanelRefusalReason.PackageUnknown"/>. A refused subscription is <see cref="PanelRefusalReason.DomainInvalid"/>
 /// when Plesk answers <see cref="PleskErrorCodes.NameRefused"/> and <see cref="PanelRefusalReason.PackageUnknown"/> when it
 /// positively holds no such plan. Every other refusal stays <see cref="PanelRefusalReason.Other"/>, because the plugin has
 /// no live Plesk server to verify more codes against: a customer or system user password Plesk refuses, a customer it
-/// refuses to create or change, no shared address on the node, and a single sign-on address the browser cannot be bound to
-/// (the SDK has no reason for it).
+/// refuses to create or change, no shared address on the node, a server with no usable key or address (a misconfiguration, not denied credentials),
+/// and a single sign-on address no browser can have (the SDK has no reason for it).
 /// </para>
 /// </remarks>
 public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
@@ -92,27 +92,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (PleskConnections.From(context.Server) is not { } connection)
         {
-            return PanelCreateResult.Refused(PanelRefusalReason.AccessDenied);
+            LogNotConfigured(context.Server);
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
         }
 
-        if (PleskInputRules.HasControlCharacter(context.Username))
+        if (RefusalFor(context) is { } refusal)
         {
-            return PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
-        }
-
-        if (PleskInputRules.HasControlCharacter(context.DomainName))
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.DomainInvalid);
-        }
-
-        if (PleskInputRules.HasControlCharacter(context.Password))
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.PasswordRejected);
-        }
-
-        if (PleskInputRules.HasControlCharacter(context.Package.Name))
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
+            return PanelCreateResult.Refused(refusal);
         }
 
         var serviceId = context.Service.ServiceId;
@@ -171,9 +157,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> SuspendAccountAsync(PanelSuspendContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return PleskConnections.From(context.Server) is { } connection
-            ? await SetSuspendedAsync(connection, AccountOf(context.Service), true, ct)
-            : PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+        if (PleskConnections.From(context.Server) is not { } connection)
+        {
+            LogNotConfigured(context.Server);
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
+        return await SetSuspendedAsync(connection, AccountOf(context.Service), true, ct);
     }
 
     /// <summary>Re-enables the service's customer, and with it the subscription.</summary>
@@ -183,9 +173,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> UnsuspendAccountAsync(PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return PleskConnections.From(context.Server) is { } connection
-            ? await SetSuspendedAsync(connection, AccountOf(context.Service), false, ct)
-            : PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+        if (PleskConnections.From(context.Server) is not { } connection)
+        {
+            LogNotConfigured(context.Server);
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
+        return await SetSuspendedAsync(connection, AccountOf(context.Service), false, ct);
     }
 
     /// <summary>Removes the service's customer together with its subscription.</summary>
@@ -197,7 +191,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (PleskConnections.From(context.Server) is not { } connection)
         {
-            return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+            LogNotConfigured(context.Server);
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
         var login = AccountOf(context.Service);
@@ -226,10 +221,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (PleskConnections.From(context.Server) is not { } connection)
         {
-            return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+            LogNotConfigured(context.Server);
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        if (PleskInputRules.HasControlCharacter(context.Package.Name))
+        if (!PleskInputRules.IsSendable(context.Package.Name))
         {
             return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
         }
@@ -268,10 +264,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (PleskConnections.From(context.Server) is not { } connection)
         {
-            return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+            LogNotConfigured(context.Server);
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        if (PleskInputRules.HasControlCharacter(context.NewPassword))
+        if (!PleskInputRules.IsSendable(context.NewPassword))
         {
             return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
         }
@@ -297,7 +294,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The panel's session entry link, e.g. <c>https://plesk.example.com:8443/enterprise/rsession_init.php?PLESKSESSID=...</c>;
-    /// NotFound; or Refused when the browser's address is unknown, loopback or unspecified, or Plesk refuses the session.
+    /// NotFound; or Refused when no browser can have the caller's address (unknown, loopback, unspecified, link-local, multicast, reserved or cloud metadata) or Plesk refuses the session.
     /// </returns>
     /// <remarks>
     /// Plesk's <c>server.create_session</c> binds the session to the browser's address and refuses it from any other, so a
@@ -308,33 +305,30 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (PleskConnections.From(context.Server) is not { } connection)
         {
-            return PanelSsoResult.Refused(PanelRefusalReason.AccessDenied);
+            LogNotConfigured(context.Server);
+            return PanelSsoResult.Refused(PanelRefusalReason.Other);
         }
 
         var login = AccountOf(context.Service);
-        var browser = PleskBrowserAddress.Parse(context.CallerIp);
-        switch (browser.Class)
+        if (PleskBrowserAddress.Parse(context.CallerIp) is not { } browser)
         {
-            case PleskBrowserAddressClass.Unusable:
-                // Loopback or unspecified is never a browser: the trusted-proxy step did not resolve the visitor, and a
-                // session bound to it could not be opened. The SDK has no refusal reason for it, so it is Other; an account
-                // Plesk does not hold is still NotFound, whatever the address.
-                Logger.LogWarning("Plesk SSO for {User} refused: the caller's address is unknown, loopback or unspecified; check the trusted proxies.", login);
-                return await FindCustomerAsync(connection, login, ct) is null
-                    ? PanelSsoResult.NotFound()
-                    : PanelSsoResult.Refused(PanelRefusalReason.Other);
-            case PleskBrowserAddressClass.Private:
-                // Legitimate on a private network, but also what a proxy that was not trusted looks like.
-                Logger.LogWarning("Plesk SSO for {User} binds the session to a private address; if the link fails, check the trusted proxies.", login);
-                break;
+            // Loopback or unspecified is never a browser: the trusted-proxy step did not resolve the visitor, and a session
+            // bound to it could not be opened. The SDK has no refusal reason for it, so it is Other; an account Plesk does
+            // not hold is still NotFound, whatever the address.
+            Logger.LogWarning("Plesk SSO for {User} refused: no browser has the caller's address; check the trusted proxies.", login);
+            return await RefusedOrNotFoundAsync(connection, login, ct);
         }
 
-        var session = await _api.CreateSessionAsync(connection, login, browser.Text!, ct);
+        if (browser.IsPrivate)
+        {
+            // Legitimate on a private network, but also what a proxy that was not trusted looks like.
+            Logger.LogWarning("Plesk SSO for {User} binds the session to a private address; if the link fails, check the trusted proxies.", login);
+        }
+
+        var session = await _api.CreateSessionAsync(connection, login, browser.Text, ct);
         if (session.Value is not { } sessionId)
         {
-            return await FindCustomerAsync(connection, login, ct) is null
-                ? PanelSsoResult.NotFound()
-                : PanelSsoResult.Refused(PanelRefusalReason.Other);
+            return await RefusedOrNotFoundAsync(connection, login, ct);
         }
 
         Logger.LogInformation("Plesk session opened for {User}.", login);
@@ -391,6 +385,29 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         return Task.FromResult(PanelAccountListResult.NotSupported());
     }
 
+    /// <summary>Finds the reason a create's values cannot be sent to Plesk at all.</summary>
+    /// <param name="context">The create.</param>
+    /// <returns>The reason that names the first value the XML API cannot carry; null when every value can be sent.</returns>
+    private static PanelRefusalReason? RefusalFor(PanelCreateAccountContext context)
+    {
+        if (!PleskInputRules.IsSendable(context.Username))
+        {
+            return PanelRefusalReason.UsernameInvalid;
+        }
+
+        if (!PleskInputRules.IsSendable(context.DomainName))
+        {
+            return PanelRefusalReason.DomainInvalid;
+        }
+
+        if (!PleskInputRules.IsSendable(context.Password))
+        {
+            return PanelRefusalReason.PasswordRejected;
+        }
+
+        return PleskInputRules.IsSendable(context.Package.Name) ? null : PanelRefusalReason.PackageUnknown;
+    }
+
     /// <summary>Reads the customer login of a service: the provisioning reference the create returned.</summary>
     /// <param name="service">The service and its account.</param>
     /// <returns>The customer's login.</returns>
@@ -398,7 +415,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     private static string AccountOf(PanelService service)
     {
         var login = service.ProvisioningRef ?? throw new ArgumentException("An operation on an account needs its provisioning reference.", nameof(service));
-        return PleskInputRules.HasControlCharacter(login)
+        return !PleskInputRules.IsSendable(login)
             ? throw new ArgumentException("The provisioning reference is not one this plugin returned.", nameof(service))
             : login;
     }
@@ -470,6 +487,25 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
 
         return PanelActionResult.Refused(PanelRefusalReason.Other);
+    }
+
+    /// <summary>Records that a server cannot be addressed: no key, or a host name or port that makes no address.</summary>
+    /// <param name="server">The server.</param>
+    private void LogNotConfigured(PanelServerConnection server)
+    {
+        Logger.LogWarning("Plesk server {ServerId} has no usable key or address; nothing was sent.", server.ServerId);
+    }
+
+    /// <summary>Tells a refusal on an account that exists from the account being absent, after a single sign-on Plesk did not give.</summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="login">The customer's login.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>NotFound when Plesk positively holds no such customer; otherwise Refused.</returns>
+    private async Task<PanelSsoResult> RefusedOrNotFoundAsync(PleskConnection connection, string login, CancellationToken ct)
+    {
+        return await FindCustomerAsync(connection, login, ct) is null
+            ? PanelSsoResult.NotFound()
+            : PanelSsoResult.Refused(PanelRefusalReason.Other);
     }
 
     /// <summary>Tells a refusal on an account that exists from the account being absent, after a change Plesk did not accept.</summary>

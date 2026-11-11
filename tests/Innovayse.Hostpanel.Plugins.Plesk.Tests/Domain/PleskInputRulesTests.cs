@@ -2,7 +2,7 @@ using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 
-/// <summary>Tests for <see cref="PleskInputRules"/>: which values never go into a Plesk request.</summary>
+/// <summary>Tests for <see cref="PleskInputRules"/>: which values are never put into a Plesk request.</summary>
 public sealed class PleskInputRulesTests
 {
     /// <summary>A control character anywhere in a value makes it unsendable.</summary>
@@ -15,20 +15,37 @@ public sealed class PleskInputRulesTests
     [InlineData("a\u0001b")]
     [InlineData("a\u007Fb")]
     [InlineData("a\u0085b")]
-    public void HasControlCharacter_IsTrue_ForAControlCharacter(string value)
+    [InlineData("a￾b")]
+    [InlineData("a￿b")]
+    public void IsSendable_IsFalse_ForAControlCharacterOrANonCharacter(string value)
     {
-        PleskInputRules.HasControlCharacter(value).Should().BeTrue();
+        PleskInputRules.IsSendable(value).Should().BeFalse();
     }
 
-    /// <summary>Ordinary text, markup characters and non-ASCII letters are not control characters.</summary>
+    /// <summary>
+    /// A surrogate with no partner makes a value unsendable: the packet writer cannot encode it. The values are built at run
+    /// time and checked in one test, because a lone surrogate cannot be a test case's display name.
+    /// </summary>
+    [Fact]
+    public void IsSendable_IsFalse_ForALoneSurrogate()
+    {
+        var high = '\uD800';
+        var low = '\uDC00';
+        var values = new[] { $"a{high}b", $"a{high}", $"{low}a", $"a{low}{high}b", $"{high}{high}{low}{high}" };
+
+        values.Should().OnlyContain(value => !PleskInputRules.IsSendable(value));
+    }
+
+    /// <summary>Ordinary text, markup characters, non-ASCII letters and a well formed surrogate pair can be sent.</summary>
     /// <param name="value">The value.</param>
     [Theory]
     [InlineData("")]
     [InlineData("plain value")]
     [InlineData("a<b>&\"'")]
     [InlineData("Ողջույն пароль")]
-    public void HasControlCharacter_IsFalse_ForOrdinaryText(string value)
+    [InlineData("pair 😀 here")]
+    public void IsSendable_IsTrue_ForOrdinaryText(string value)
     {
-        PleskInputRules.HasControlCharacter(value).Should().BeFalse();
+        PleskInputRules.IsSendable(value).Should().BeTrue();
     }
 }

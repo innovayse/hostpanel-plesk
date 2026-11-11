@@ -67,6 +67,10 @@ public static class PleskReplies
     public const string ServerStat =
         """<packet><server><get><result><status>ok</status><stat><objects><clients>42</clients></objects><version><plesk_version>18.0.82</plesk_version></version></stat></result></get></server></packet>""";
 
+    /// <summary>A session Plesk opened for a customer.</summary>
+    public const string SessionOpened =
+        """<packet><server><create_session><result><status>ok</status><id>abc</id></result></create_session></server></packet>""";
+
     /// <summary>A body that is not a Plesk reply at all.</summary>
     public const string BadGateway = "<html>Bad Gateway</html>";
 }

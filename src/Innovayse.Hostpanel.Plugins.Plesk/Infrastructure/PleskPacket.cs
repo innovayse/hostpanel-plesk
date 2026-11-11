@@ -16,7 +16,7 @@ internal static class PleskPacket
     /// <summary>The status text Plesk answers a successful operation with.</summary>
     private const string OkStatus = "ok";
 
-    /// <summary>How a reply is read: no DTD, and no resolver to fetch anything with.</summary>
+    /// <summary>How a reply is read: no DTD, and no resolver to fetch anything with. Read only: no member is exposed and none is changed after it is built.</summary>
     private static readonly XmlReaderSettings ReaderSettings = new()
     {
         DtdProcessing = DtdProcessing.Prohibit,

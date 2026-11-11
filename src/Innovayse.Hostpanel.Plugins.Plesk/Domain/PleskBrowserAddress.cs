@@ -1,38 +1,55 @@
 using System.Net;
 using System.Net.Sockets;
-using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 /// <summary>
 /// The address of the browser that will open a single sign-on link, read the way Plesk will see it. Plesk binds a session
 /// to this address and refuses it from any other, so a link issued without a usable address could not work. The ranges are
-/// the ones the host never dials either: an address in them is never a browser, so no session is bound to it.
+/// the ones the host never dials either: an address in them is never a browser, so <see cref="Parse"/> answers nothing for it.
 /// </summary>
-/// <param name="Text">The normalised address, or null when <paramref name="Class"/> is <see cref="PleskBrowserAddressClass.Unusable"/>.</param>
-/// <param name="Class">What kind of address it is.</param>
-public sealed record PleskBrowserAddress(string? Text, PleskBrowserAddressClass Class)
+/// <param name="Text">The normalised address, never empty.</param>
+/// <param name="IsPrivate">Whether the address is on a private network: legitimate there, but also what a proxy that was not trusted looks like.</param>
+public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
 {
     /// <summary>The first octet of "this network", 0.0.0.0/8.</summary>
-    private const byte ThisNetworkOctet = 0;
+    private const byte ThisNetworkFirstOctet = 0;
 
-    /// <summary>The first octet of the private network 10.0.0.0/8.</summary>
-    private const byte TenNetworkOctet = 10;
+    /// <summary>The first octet of the private block 10.0.0.0/8 (RFC 1918).</summary>
+    private const byte Rfc1918Block10FirstOctet = 10;
 
-    /// <summary>The first octet of the carrier-grade NAT network 100.64.0.0/10.</summary>
-    private const byte SharedAddressOctet = 100;
+    /// <summary>The first octet of the private block 172.16.0.0/12 (RFC 1918).</summary>
+    private const byte Rfc1918Block172FirstOctet = 172;
 
-    /// <summary>The first octet of the private network 172.16.0.0/12.</summary>
-    private const byte SeventeenNetworkOctet = 172;
+    /// <summary>The lowest second octet of the private block 172.16.0.0/12.</summary>
+    private const byte Rfc1918Block172SecondOctetMin = 16;
 
-    /// <summary>The first octet of the private network 192.168.0.0/16.</summary>
-    private const byte OneNinetyNetworkOctet = 192;
+    /// <summary>The highest second octet of the private block 172.16.0.0/12.</summary>
+    private const byte Rfc1918Block172SecondOctetMax = 31;
 
-    /// <summary>The first octet of the link-local network 169.254.0.0/16, which holds the cloud metadata address.</summary>
-    private const byte LinkLocalOctet = 169;
+    /// <summary>The first octet of the private block 192.168.0.0/16 (RFC 1918).</summary>
+    private const byte Rfc1918Block192FirstOctet = 192;
+
+    /// <summary>The second octet of the private block 192.168.0.0/16.</summary>
+    private const byte Rfc1918Block192SecondOctet = 168;
+
+    /// <summary>The first octet of the link-local block 169.254.0.0/16, which holds the cloud metadata address.</summary>
+    private const byte LinkLocalFirstOctet = 169;
+
+    /// <summary>The second octet of the link-local block 169.254.0.0/16.</summary>
+    private const byte LinkLocalSecondOctet = 254;
+
+    /// <summary>The first octet of the carrier-grade NAT block 100.64.0.0/10 (RFC 6598).</summary>
+    private const byte SharedAddressFirstOctet = 100;
+
+    /// <summary>The lowest second octet of the carrier-grade NAT block 100.64.0.0/10.</summary>
+    private const byte SharedAddressSecondOctetMin = 64;
+
+    /// <summary>The highest second octet of the carrier-grade NAT block 100.64.0.0/10.</summary>
+    private const byte SharedAddressSecondOctetMax = 127;
 
     /// <summary>The first octet from which IPv4 is multicast or reserved, 224.0.0.0/3.</summary>
-    private const byte MulticastOctet = 224;
+    private const byte MulticastAndReservedFirstOctet = 224;
 
     /// <summary>The mask that reads the unique-local prefix (<c>fc00::/7</c>) of an IPv6 address.</summary>
     private const byte UniqueLocalMask = 0xFE;
@@ -42,27 +59,28 @@ public sealed record PleskBrowserAddress(string? Text, PleskBrowserAddressClass 
 
     /// <summary>
     /// Cloud metadata endpoints that sit inside a range that would otherwise be called private (IPv6 unique local,
-    /// carrier-grade NAT), so they are named one by one.
+    /// carrier-grade NAT), so they are named one by one. Read only: it is wrapped, and nothing hands out the array.
     /// </summary>
-    private static readonly IPAddress[] MetadataEndpoints =
-    [
-        IPAddress.Parse("fd00:ec2::254"),
-        IPAddress.Parse("100.100.100.200"),
-    ];
+    private static readonly IReadOnlyList<IPAddress> MetadataEndpoints = Array.AsReadOnly(
+        new[]
+        {
+            IPAddress.Parse("fd00:ec2::254"),
+            IPAddress.Parse("100.100.100.200"),
+        });
 
     /// <summary>Reads an address the way Plesk will see the browser's connection.</summary>
     /// <param name="text">The address as the host reports it; null or white space when unknown.</param>
     /// <returns>
-    /// The normalised address and its class. An IPv4 browser behind a dual-stack listener arrives as <c>::ffff:a.b.c.d</c>,
-    /// which Plesk would never see, so it is read as IPv4, and an IPv6 zone id is dropped because it names an interface of
-    /// the host, not of the browser. Anything that is not an address, loopback, unspecified, broadcast, link-local,
-    /// multicast or reserved, and a cloud metadata address, is <see cref="PleskBrowserAddressClass.Unusable"/>.
+    /// The normalised address, or null when no browser can have it. An IPv4 browser behind a dual-stack listener arrives as
+    /// <c>::ffff:a.b.c.d</c>, which Plesk would never see, so it is read as IPv4, and an IPv6 zone id is dropped because it
+    /// names an interface of the host, not of the browser. Null is answered for anything that is not an address, loopback,
+    /// unspecified, broadcast, link-local, multicast or reserved, and for a cloud metadata address.
     /// </returns>
-    public static PleskBrowserAddress Parse(string? text)
+    public static PleskBrowserAddress? Parse(string? text)
     {
         if (!IPAddress.TryParse(text, out var address))
         {
-            return new PleskBrowserAddress(null, PleskBrowserAddressClass.Unusable);
+            return null;
         }
 
         if (address.IsIPv4MappedToIPv6)
@@ -76,14 +94,19 @@ public sealed record PleskBrowserAddress(string? Text, PleskBrowserAddressClass 
             address = new IPAddress(address.GetAddressBytes());
         }
 
-        var kind = Classify(address);
-        return new PleskBrowserAddress(kind == PleskBrowserAddressClass.Unusable ? null : address.ToString(), kind);
+        if (IsNeverABrowser(address))
+        {
+            return null;
+        }
+
+        var isPrivate = address.AddressFamily == AddressFamily.InterNetworkV6 ? IsPrivateV6(address) : IsPrivateV4(address);
+        return new PleskBrowserAddress(address.ToString(), isPrivate);
     }
 
-    /// <summary>Classifies a normalised address.</summary>
+    /// <summary>Tells whether no browser can have an address: loopback, unspecified, broadcast, link-local, multicast, reserved or cloud metadata.</summary>
     /// <param name="address">The address, without a zone id and not IPv4-mapped.</param>
-    /// <returns>The class the address falls in.</returns>
-    private static PleskBrowserAddressClass Classify(IPAddress address)
+    /// <returns><see langword="true"/> when the address is in one of those ranges.</returns>
+    private static bool IsNeverABrowser(IPAddress address)
     {
         if (IPAddress.IsLoopback(address)
             || address.Equals(IPAddress.Any)
@@ -91,45 +114,38 @@ public sealed record PleskBrowserAddress(string? Text, PleskBrowserAddressClass 
             || address.Equals(IPAddress.Broadcast)
             || MetadataEndpoints.Contains(address))
         {
-            return PleskBrowserAddressClass.Unusable;
+            return true;
         }
 
-        return address.AddressFamily == AddressFamily.InterNetworkV6 ? ClassifyV6(address) : ClassifyV4(address);
-    }
-
-    /// <summary>Classifies an IPv6 address that is not loopback, unspecified or a named metadata endpoint.</summary>
-    /// <param name="address">The address.</param>
-    /// <returns>The class the address falls in.</returns>
-    private static PleskBrowserAddressClass ClassifyV6(IPAddress address)
-    {
-        if (address.IsIPv6LinkLocal || address.IsIPv6Multicast)
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            return PleskBrowserAddressClass.Unusable;
+            return address.IsIPv6LinkLocal || address.IsIPv6Multicast;
         }
 
-        // fc00::/7 is the unique local range, the IPv6 counterpart of the private ranges; fec0::/10 is its deprecated
-        // site-local predecessor.
-        var first = address.GetAddressBytes()[0];
-        return address.IsIPv6SiteLocal || (first & UniqueLocalMask) == UniqueLocalPrefix
-            ? PleskBrowserAddressClass.Private
-            : PleskBrowserAddressClass.Public;
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == ThisNetworkFirstOctet
+            || (bytes[0] == LinkLocalFirstOctet && bytes[1] == LinkLocalSecondOctet)
+            || bytes[0] >= MulticastAndReservedFirstOctet;
     }
 
-    /// <summary>Classifies an IPv4 address that is not loopback, unspecified or broadcast.</summary>
+    /// <summary>Tells whether an IPv6 address is on a private network.</summary>
     /// <param name="address">The address.</param>
-    /// <returns>The class the address falls in.</returns>
-    private static PleskBrowserAddressClass ClassifyV4(IPAddress address)
+    /// <returns><see langword="true"/> for a unique-local (<c>fc00::/7</c>) or the deprecated site-local address.</returns>
+    private static bool IsPrivateV6(IPAddress address)
+    {
+        var first = address.GetAddressBytes()[0];
+        return address.IsIPv6SiteLocal || (first & UniqueLocalMask) == UniqueLocalPrefix;
+    }
+
+    /// <summary>Tells whether an IPv4 address is on a private or carrier-grade NAT network.</summary>
+    /// <param name="address">The address.</param>
+    /// <returns><see langword="true"/> for RFC 1918 and RFC 6598 addresses.</returns>
+    private static bool IsPrivateV4(IPAddress address)
     {
         var bytes = address.GetAddressBytes();
-        if (bytes[0] == ThisNetworkOctet || (bytes[0] == LinkLocalOctet && bytes[1] == 254) || bytes[0] >= MulticastOctet)
-        {
-            return PleskBrowserAddressClass.Unusable;
-        }
-
-        var isPrivate = bytes[0] == TenNetworkOctet
-            || (bytes[0] == SeventeenNetworkOctet && bytes[1] is >= 16 and <= 31)
-            || (bytes[0] == OneNinetyNetworkOctet && bytes[1] == 168)
-            || (bytes[0] == SharedAddressOctet && bytes[1] is >= 64 and <= 127);
-        return isPrivate ? PleskBrowserAddressClass.Private : PleskBrowserAddressClass.Public;
+        return bytes[0] == Rfc1918Block10FirstOctet
+            || (bytes[0] == Rfc1918Block172FirstOctet && bytes[1] is >= Rfc1918Block172SecondOctetMin and <= Rfc1918Block172SecondOctetMax)
+            || (bytes[0] == Rfc1918Block192FirstOctet && bytes[1] == Rfc1918Block192SecondOctet)
+            || (bytes[0] == SharedAddressFirstOctet && bytes[1] is >= SharedAddressSecondOctetMin and <= SharedAddressSecondOctetMax);
     }
 }

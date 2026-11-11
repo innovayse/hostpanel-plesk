@@ -1,5 +1,4 @@
 using Innovayse.Hostpanel.Plugins.Plesk.Domain;
-using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 
@@ -12,13 +11,13 @@ public sealed class PleskBrowserAddressTests
     [InlineData("203.0.113.50")]
     [InlineData("2001:db8::1")]
     [InlineData("172.32.0.1")]
+    [InlineData("172.15.255.255")]
     [InlineData("100.128.0.1")]
+    [InlineData("100.63.255.255")]
+    [InlineData("192.169.0.1")]
     public void Parse_ReadsARoutableAddressAsPublic(string text)
     {
-        var address = PleskBrowserAddress.Parse(text);
-
-        address.Class.Should().Be(PleskBrowserAddressClass.Public);
-        address.Text.Should().Be(text);
+        PleskBrowserAddress.Parse(text).Should().Be(new PleskBrowserAddress(text, false));
     }
 
     /// <summary>A private, shared or unique-local address is private: legitimate, but possibly an untrusted proxy.</summary>
@@ -29,34 +28,32 @@ public sealed class PleskBrowserAddressTests
     [InlineData("172.31.255.255")]
     [InlineData("192.168.1.20")]
     [InlineData("100.64.0.1")]
+    [InlineData("100.127.255.255")]
     [InlineData("fd00::1")]
     [InlineData("fec0::1")]
     public void Parse_ReadsAPrivateAddressAsPrivate(string text)
     {
-        PleskBrowserAddress.Parse(text).Class.Should().Be(PleskBrowserAddressClass.Private);
+        PleskBrowserAddress.Parse(text).Should().Be(new PleskBrowserAddress(text, true));
     }
 
     /// <summary>An IPv4 browser behind a dual-stack listener is read as IPv4, the address Plesk will see.</summary>
     [Fact]
     public void Parse_ReadsAnIpv4MappedAddressAsIpv4()
     {
-        var address = PleskBrowserAddress.Parse("::ffff:203.0.113.50");
-
-        address.Text.Should().Be("203.0.113.50");
-        address.Class.Should().Be(PleskBrowserAddressClass.Public);
+        PleskBrowserAddress.Parse("::ffff:203.0.113.50").Should().Be(new PleskBrowserAddress("203.0.113.50", false));
     }
 
     /// <summary>An IPv6 zone id names an interface of the host, not of the browser, so it is dropped.</summary>
     [Fact]
     public void Parse_DropsAnIpv6ZoneId()
     {
-        var address = PleskBrowserAddress.Parse("2001:db8::1%2");
-
-        address.Text.Should().Be("2001:db8::1");
-        address.Class.Should().Be(PleskBrowserAddressClass.Public);
+        PleskBrowserAddress.Parse("2001:db8::1%2").Should().Be(new PleskBrowserAddress("2001:db8::1", false));
     }
 
-    /// <summary>Nothing, white space, text, loopback, the unspecified address, broadcast, "this network", link-local, multicast, reserved and cloud metadata addresses are never a browser.</summary>
+    /// <summary>
+    /// Nothing, white space, text, loopback, the unspecified address, broadcast, "this network", link-local, multicast,
+    /// reserved and cloud metadata addresses can belong to no browser, so no address is answered for them.
+    /// </summary>
     /// <param name="text">The address.</param>
     [Theory]
     [InlineData(null)]
@@ -80,11 +77,8 @@ public sealed class PleskBrowserAddressTests
     [InlineData("fe80::1%2")]
     [InlineData("fd00:ec2::254")]
     [InlineData("100.100.100.200")]
-    public void Parse_ReadsALoopbackUnspecifiedOrMissingAddressAsUnusable(string? text)
+    public void Parse_AnswersNothing_ForAnAddressNoBrowserCanHave(string? text)
     {
-        var address = PleskBrowserAddress.Parse(text);
-
-        address.Class.Should().Be(PleskBrowserAddressClass.Unusable);
-        address.Text.Should().BeNull();
+        PleskBrowserAddress.Parse(text).Should().BeNull();
     }
 }

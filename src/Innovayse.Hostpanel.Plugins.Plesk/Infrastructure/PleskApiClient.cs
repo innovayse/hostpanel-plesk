@@ -26,6 +26,12 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Infrastructure;
 /// </remarks>
 internal sealed class PleskApiClient : IPleskApi
 {
+    /// <summary>
+    /// The most bytes of one reply the client buffers. A Plesk reply is a few kilobytes and a full listing a few megabytes;
+    /// anything past this is a misbehaving or hostile endpoint, and it is refused instead of being held in memory.
+    /// </summary>
+    public const long MaxResponseBytes = 16 * 1024 * 1024;
+
     /// <summary>The path of the XML API on a Plesk server.</summary>
     private const string AgentPath = "/enterprise/control/agent.php";
 
@@ -337,8 +343,8 @@ internal sealed class PleskApiClient : IPleskApi
     {
         ArgumentNullException.ThrowIfNull(connection);
         var name = OperationName(operation);
-        var (status, body) = await ExchangeAsync(connection, operation, name, ct);
-        if (status is < 200 or > 299)
+        var (isSuccess, status, body) = await ExchangeAsync(connection, operation, name, ct);
+        if (!isSuccess)
         {
             _logger.LogWarning("Plesk {Operation} answered HTTP {StatusCode}.", name, status);
             throw PleskApiException.Status(status);
@@ -364,8 +370,8 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="operation">The operation.</param>
     /// <param name="name">The operation's name, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The HTTP status, and the body when the status is a success.</returns>
-    /// <exception cref="PleskApiException">The request could not be built or got no answer.</exception>
+    /// <returns>Whether the HTTP status is a success, the status, and the body when it is a success.</returns>
+    /// <exception cref="PleskApiException">The request could not be built, got no answer, or was answered with more than <see cref="MaxResponseBytes"/>.</exception>
     /// <remarks>
     /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse control
     /// characters first) never escapes as a format error: the request simply does not leave. The key travels in a custom
@@ -373,11 +379,11 @@ internal sealed class PleskApiClient : IPleskApi
     /// it does not build, so the host must create the clients of this transport without them; a 3xx answer that does reach
     /// the plugin is an error status here and is never followed.
     /// </remarks>
-    private async Task<(int Status, string Body)> ExchangeAsync(PleskConnection connection, XElement operation, string name, CancellationToken ct)
+    private async Task<(bool IsSuccess, int Status, string Body)> ExchangeAsync(PleskConnection connection, XElement operation, string name, CancellationToken ct)
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{connection.BaseUrl.TrimEnd('/')}{AgentPath}")
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{connection.BaseUrl}{AgentPath}")
             {
                 Content = new StringContent(PleskPacket.Build(operation), Encoding.UTF8, XmlMediaType),
             };
@@ -386,8 +392,15 @@ internal sealed class PleskApiClient : IPleskApi
             // The host owns the connection pool behind the client, so it is used for this one operation and not disposed.
             var http = _transport.CreateClient();
             using var response = await http.SendAsync(request, ct);
-            var body = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(ct) : string.Empty;
-            return ((int)response.StatusCode, body);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (false, (int)response.StatusCode, string.Empty);
+            }
+
+            // Throws HttpRequestException past the cap, from the declared length or while reading, which the handler below
+            // reports as a server that did not answer.
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, ct);
+            return (true, (int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

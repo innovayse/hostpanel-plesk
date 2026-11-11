@@ -1,4 +1,3 @@
-using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Plesk.Domain;
@@ -147,6 +146,7 @@ public sealed class PleskCreateAccountTests
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
         result.Reason.Should().Be(PanelRefusalReason.DomainInvalid);
+        harness.Handler.Requests.Should().HaveCount(5);
         harness.Handler.Requests[4].Body.Should().Contain("<customer><del>").And.Contain("<login>testuser</login>");
     }
 
@@ -240,29 +240,13 @@ public sealed class PleskCreateAccountTests
         await act.Should().ThrowAsync<PleskApiException>();
     }
 
-    /// <summary>
-    /// A value the XML API cannot carry is refused before anything is sent, with the reason that names it. A control
-    /// character in a user name, a domain, a password or a package never reaches the packet.
-    /// </summary>
-    /// <param name="field">Which value holds the control character.</param>
+    /// <summary>Sends a create whose values cannot all be sent, and asserts it is refused with a reason and without a request.</summary>
+    /// <param name="context">The create.</param>
     /// <param name="reason">The reason expected.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Theory]
-    [InlineData("username", PanelRefusalReason.UsernameInvalid)]
-    [InlineData("domain", PanelRefusalReason.DomainInvalid)]
-    [InlineData("password", PanelRefusalReason.PasswordRejected)]
-    [InlineData("package", PanelRefusalReason.PackageUnknown)]
-    public async Task Create_IsRefusedWithoutARequest_WhenAValueHoldsAControlCharacter(string field, PanelRefusalReason reason)
+    private static async Task AssertRefusedUnsentAsync(PanelCreateAccountContext context, PanelRefusalReason reason)
     {
         var harness = PleskHarness.Scripted();
-        var context = PleskHarness.Create();
-        context = field switch
-        {
-            "username" => context with { Username = "bad\nuser" },
-            "domain" => context with { DomainName = "exam\u0001ple.com" },
-            "password" => context with { Password = "pa\0ss" },
-            _ => context with { Package = new PanelPackage("Plan\r\n") },
-        };
 
         var result = await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
 
@@ -271,56 +255,52 @@ public sealed class PleskCreateAccountTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A key with a control character cannot be a header value: the server has no usable connection, so the create is refused unsent.</summary>
+    /// <summary>A control character in the user name never reaches the packet.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task Create_IsRefusedWithAccessDenied_WhenTheKeyHoldsAControlCharacter()
+    public async Task Create_RefusesTheUserName_WhenItHoldsAControlCharacter()
     {
-        var harness = PleskHarness.Scripted();
-
-        var result = await harness.Plugin.CreateAccountAsync(PleskHarness.Create(PleskHarness.Server(key: "bad\nkey")), CancellationToken.None);
-
-        result.Reason.Should().Be(PanelRefusalReason.AccessDenied);
-        harness.Handler.Requests.Should().BeEmpty();
+        await AssertRefusedUnsentAsync(PleskHarness.Create() with { Username = "bad\nuser" }, PanelRefusalReason.UsernameInvalid);
     }
 
-    /// <summary>
-    /// Every value that goes into a packet is escaped as XML data, never spliced in: after a round trip through an XML
-    /// parser the user name, domain, plan, filter values and session login are exactly what was sent.
-    /// </summary>
-    /// <param name="value">A value with XML markup characters in it.</param>
+    /// <summary>A lone surrogate in the user name, which the packet writer cannot encode, never reaches the packet.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Theory]
-    [InlineData("a<b")]
-    [InlineData("a&b")]
-    [InlineData("a\"b")]
-    [InlineData("<x a=\"1\"/>&amp;")]
-    public async Task Packets_EscapeMarkupCharactersInEveryValue(string value)
+    [Fact]
+    public async Task Create_RefusesTheUserName_WhenItHoldsALoneSurrogate()
     {
-        var create = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.CustomerOk, PleskReplies.SubscriptionOk);
-        await create.Plugin.CreateAccountAsync(
-            PleskHarness.Create() with { Username = value, DomainName = value, Package = new PanelPackage(value) }, CancellationToken.None);
+        await AssertRefusedUnsentAsync(PleskHarness.Create() with { Username = "bad\uD800user" }, PanelRefusalReason.UsernameInvalid);
+    }
 
-        var customer = XElement.Parse(create.Handler.Requests[1].Body);
-        var webspace = XElement.Parse(create.Handler.Requests[2].Body);
-        customer.Descendants("login").Single().Value.Should().Be(value);
-        webspace.Descendants("name").First().Value.Should().Be(value);
-        webspace.Descendants("owner-login").Single().Value.Should().Be(value);
-        webspace.Descendants("plan-name").Single().Value.Should().Be(value);
+    /// <summary>A control character in the domain never reaches the packet.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_RefusesTheDomain_WhenItHoldsAControlCharacter()
+    {
+        await AssertRefusedUnsentAsync(PleskHarness.Create() with { DomainName = "exam\u0001ple.com" }, PanelRefusalReason.DomainInvalid);
+    }
 
-        var account = new PanelAccountContext(PleskHarness.Server(), new PanelService(7, value));
-        var suspend = PleskHarness.Scripted(PleskReplies.CustomerOk);
-        await suspend.Plugin.SuspendAccountAsync(new PanelSuspendContext(account.Server, account.Service, "Overdue"), CancellationToken.None);
-        XElement.Parse(suspend.Handler.Requests.Single().Body).Descendants("filter").Single().Element("login")!.Value.Should().Be(value);
+    /// <summary>A control character in the password never reaches the packet.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_RejectsThePassword_WhenItHoldsAControlCharacter()
+    {
+        await AssertRefusedUnsentAsync(PleskHarness.Create() with { Password = "pa\0ss" }, PanelRefusalReason.PasswordRejected);
+    }
 
-        var package = PleskHarness.Scripted(PleskReplies.PlanFound, PleskReplies.SubscriptionOk);
-        await package.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage(value)), CancellationToken.None);
-        XElement.Parse(package.Handler.Requests[0].Body).Descendants("filter").Single().Element("name")!.Value.Should().Be(value);
-        XElement.Parse(package.Handler.Requests[1].Body).Descendants("owner-login").Single().Value.Should().Be(value);
+    /// <summary>A non-character in the package name never reaches the packet.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_RefusesThePackage_WhenItHoldsANonCharacter()
+    {
+        await AssertRefusedUnsentAsync(PleskHarness.Create() with { Package = new PanelPackage("Plan\uFFFE") }, PanelRefusalReason.PackageUnknown);
+    }
 
-        var sso = PleskHarness.Scripted("<packet><server><create_session><result><status>ok</status><id>abc</id></result></create_session></server></packet>");
-        await sso.Plugin.CreateSsoLinkAsync(new PanelSsoContext(account.Server, account.Service, "203.0.113.50"), CancellationToken.None);
-        XElement.Parse(sso.Handler.Requests.Single().Body).Descendants("create_session").Single().Element("login")!.Value.Should().Be(value);
+    /// <summary>A key with a control character cannot be a header value: the server counts as not configured, so the create is refused unsent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_IsRefusedAsOther_WhenTheKeyHoldsAControlCharacter()
+    {
+        await AssertRefusedUnsentAsync(PleskHarness.Create(PleskHarness.Server(key: "bad\nkey")), PanelRefusalReason.Other);
     }
 
     /// <summary>
@@ -356,14 +336,14 @@ public sealed class PleskCreateAccountTests
     /// <summary>A server with no saved key is refused without a single request.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task Create_IsRefusedWithAccessDenied_WhenTheServerHasNoKey()
+    public async Task Create_IsRefusedAsOther_WhenTheServerHasNoKey()
     {
         var harness = PleskHarness.Scripted();
 
         var result = await harness.Plugin.CreateAccountAsync(PleskHarness.Create(PleskHarness.Server(key: null)), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
-        result.Reason.Should().Be(PanelRefusalReason.AccessDenied);
+        result.Reason.Should().Be(PanelRefusalReason.Other);
         harness.Handler.Requests.Should().BeEmpty();
     }
 

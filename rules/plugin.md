@@ -6,7 +6,7 @@ This repository is one Hostpanel plugin, built as an independent package against
 
 - The plugin compiles only against the published `Hostpanel.Sdk` NuGet package, pinned to one exact version in `Directory.Packages.props`. No project reference, no submodule, no private feed. A new SDK version is a deliberate change of that one line.
 - `nuget.config` lists nuget.org as the only source.
-- `plugin.json` is manifest version 2: `id`, `name`, `version`, `author` (Innovayse), `description`, `type`, `entryPoint`, `sdkVersion`, typed `settings` and `locales` for en, ru and hy. The `entryPoint` is the full name of the class in `Application/` that the host builds.
+- `plugin.json` is manifest version 2: `id`, `name`, `version`, `author` (Innovayse), `description`, `type`, `entryPoint`, `sdkVersion`, typed `settings` and `locales` for en, ru and hy when the plugin has settings of its own. This plugin has none: the Plesk key, address and port belong to each server and arrive in every call, so its manifest declares no `settings` and no `locales`, and an empty list would only invite a setting that nothing reads. The `entryPoint` is the full name of the class in `Application/` that the host builds.
 - The entry point implements `IProvisioningPanelPlugin` and the manifest lists the `provisioningPanel` capability and the module ids it serves in `serverModules`. An operation answers a `PanelOperationOutcome`; it throws only when it does not know what happened.
 - The plugin reaches Plesk only through `IPanelTransport`. It never creates its own `HttpClient`.
 - The host builds the plugin from its configuration and the transport. The server, with its credentials, arrives in every call; the plugin keeps no per-server state and never reads files, environment variables or another configuration source.
@@ -53,6 +53,7 @@ A package is a folder with exactly these entries: the plugin assembly, `plugin.j
 1. Bump `version` in `plugin.json` and `Version` in the project (a test fails when they differ), and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package, the marketplace shows that section as the release notes, and the release stops without it.
 2. Merge, then push the tag `v<version>`.
 3. `release.yml` builds, tests, stages the package, signs it in the `release` environment and attaches the signed zip and its checksum to a GitHub release.
+4. The `publish` job then uploads that same signed zip to the plugin marketplace, in the same environment, using the upload-only publisher key. Every Innovayse plugin is offered on the marketplace, whether or not its repository is public. It sends the bytes of the GitHub release, so a re-run never signs again, and a version the marketplace already holds counts as published only when the sha256 matches. The plugin id `plesk` must be reserved under the official publisher first.
 
 ## Public repository hygiene
 
