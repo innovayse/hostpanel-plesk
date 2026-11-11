@@ -13,7 +13,8 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="FluentAssertions" />
-    <!-- The contract test builds the plugin the way the host does, with ActivatorUtilities. -->
+    <!-- The tests build the plugin the way the host does: an empty configuration and ActivatorUtilities. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
