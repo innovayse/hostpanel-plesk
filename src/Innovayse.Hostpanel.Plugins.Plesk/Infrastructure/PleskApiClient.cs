@@ -32,6 +32,9 @@ internal sealed class PleskApiClient : IPleskApi
     /// </summary>
     public const long MaxResponseBytes = 16 * 1024 * 1024;
 
+    /// <summary>How many bytes of a reply are read at a time.</summary>
+    private const int ChunkBytes = 81920;
+
     /// <summary>The path of the XML API on a Plesk server.</summary>
     private const string AgentPath = "/enterprise/control/agent.php";
 
@@ -365,6 +368,37 @@ internal sealed class PleskApiClient : IPleskApi
         return reply;
     }
 
+    /// <summary>Reads a reply body as text, refusing one longer than <see cref="MaxResponseBytes"/>.</summary>
+    /// <param name="content">The reply's content.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The body, decoded as UTF-8 unless a byte order mark says otherwise.</returns>
+    /// <exception cref="HttpRequestException">The body is longer than the cap, by its declared length or while it is read.</exception>
+    private static async Task<string> ReadBoundedAsync(HttpContent content, CancellationToken ct)
+    {
+        if (content.Headers.ContentLength > MaxResponseBytes)
+        {
+            throw new HttpRequestException("The reply is longer than the cap.");
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[ChunkBytes];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > MaxResponseBytes)
+            {
+                throw new HttpRequestException("The reply is longer than the cap.");
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        buffer.Position = 0;
+        using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return await reader.ReadToEndAsync(ct);
+    }
+
     /// <summary>Builds the request and sends it on a client from the host's transport, then reads the status and the body.</summary>
     /// <param name="connection">The server to send it to.</param>
     /// <param name="operation">The operation.</param>
@@ -397,10 +431,7 @@ internal sealed class PleskApiClient : IPleskApi
                 return (false, (int)response.StatusCode, string.Empty);
             }
 
-            // Throws HttpRequestException past the cap, from the declared length or while reading, which the handler below
-            // reports as a server that did not answer.
-            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, ct);
-            return (true, (int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            return (true, (int)response.StatusCode, await ReadBoundedAsync(response.Content, ct));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
