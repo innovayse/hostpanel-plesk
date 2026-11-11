@@ -1,0 +1,612 @@
+using System.Diagnostics.CodeAnalysis;
+using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Plesk.Application.Interfaces;
+using Innovayse.Hostpanel.Plugins.Plesk.Domain;
+using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Plesk.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
+
+/// <summary>
+/// Plesk as a hosting control panel plugin. This is the entry point named in <c>plugin.json</c>: it holds the account
+/// operations of <see cref="IProvisioningPanelPlugin"/> against <see cref="IPleskApi"/> and is the one place that
+/// composes the Infrastructure client, since the host builds the plugin from its configuration and the transport.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>One Plesk customer and one subscription per service.</b> The service's username is the customer's login, its
+/// system user and its provisioning reference; the product's package names the service plan. Suspending, unsuspending
+/// and terminating act on the customer, which carries its subscription with it.
+/// </para>
+/// <para>
+/// <b>A refusal is not always a failure.</b> A retry after a lost answer meets the customer or the subscription the
+/// first attempt already made, and a suspend, unsuspend or terminate can find the account already as asked. After a
+/// refusal the plugin asks Plesk what the account looks like and answers from what it finds. Plesk's "already exists"
+/// code is not trusted on its own (it is also used for other refusals), so the lookup decides every time.
+/// </para>
+/// <para>
+/// <b>Unknown is not refused.</b> When Plesk cannot be reached, or its answer leaves the state of the account open, the
+/// operation throws <see cref="PleskApiException"/> and the host retries it. Only a refusal Plesk positively gave is an
+/// outcome. A key Plesk refuses is such an answer too: the call throws like any unfinished call and only the connection
+/// test names it (<see cref="PanelConnectionOutcome.AuthenticationFailed"/>). The host retries a call with a wrong key
+/// and then gives up by its own rules, which is the right place to decide it; the plugin invents no outcome for it.
+/// </para>
+/// <para>
+/// <b>Refusal reasons.</b> Input the XML API cannot carry (see <see cref="PleskInputRules"/>) in a user name, domain,
+/// password or package is refused before anything is sent, as <see cref="PanelRefusalReason.UsernameInvalid"/>,
+/// <see cref="PanelRefusalReason.DomainInvalid"/>, <see cref="PanelRefusalReason.PasswordRejected"/> or
+/// <see cref="PanelRefusalReason.PackageUnknown"/>.
+/// A refused subscription is <see cref="PanelRefusalReason.DomainInvalid"/> when Plesk answers
+/// <see cref="PleskErrorCodes.NameRefused"/>, and <see cref="PanelRefusalReason.PackageUnknown"/> when it positively
+/// holds no such plan. Every other refusal stays <see cref="PanelRefusalReason.Other"/>, because the plugin has no live
+/// Plesk server to verify more codes against: a customer or system user password Plesk refuses, a customer it refuses
+/// to create or change, no shared address on the node, a server with no usable key or address (a misconfiguration, not
+/// denied credentials), and a single sign-on address no browser can have (the SDK has no reason for it).
+/// </para>
+/// </remarks>
+public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
+{
+    /// <summary>The plugin id as declared in plugin.json.</summary>
+    public const string PluginId = "plesk";
+
+    /// <summary>The panel page that enters a session opened over the API, followed by its id.</summary>
+    private const string SessionEntryPath = "/enterprise/rsession_init.php?PLESKSESSID=";
+
+    /// <summary>
+    /// The reason given for every refusal the plugin has no explanation for (see the remarks of the class): the SDK's
+    /// catch-all, named once so each place that gives it says so.
+    /// </summary>
+    private const PanelRefusalReason UnexplainedRefusal = PanelRefusalReason.Other;
+
+    /// <summary>The Plesk XML API port.</summary>
+    private readonly IPleskApi _api;
+
+    /// <summary>Initializes the plugin; called by the plugin activator via ActivatorUtilities.</summary>
+    /// <param name="configuration">Composed configuration carrying the integration settings; Plesk has none of its
+    /// own.</param>
+    /// <param name="logger">Records each operation by service id or account reference, never by domain or panel
+    /// text.</param>
+    /// <param name="transport">The host's door to the network; every request to Plesk is sent on a client it
+    /// creates.</param>
+    public PleskProvisioningProvider(IConfiguration configuration, ILogger<PleskProvisioningProvider> logger,
+        IPanelTransport transport)
+        : base(PluginId, configuration, logger)
+    {
+        _api = new PleskApiClient(transport, Logger);
+    }
+
+    /// <summary>Creates the customer and its subscription for a service.</summary>
+    /// <param name="context">The server, service, client, package, domain, user name and initial password.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Created with the username as the reference; AlreadyApplied when a customer with the username is already there,
+    /// with its subscription's domain (or none) for the host to judge; Refused otherwise.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// An existing customer is never built on. Plesk cannot say who made it, so a customer that already holds the
+    /// username is reported, with the domain of its subscription, and the host adopts it only when that domain is the
+    /// service's own. A customer with no subscription is reported with no domain, which the host treats as a conflict
+    /// for staff: adding this service's subscription to a stranger's customer would hand them the client's site, and a
+    /// later terminate would delete the stranger's account.
+    /// </para>
+    /// <para>
+    /// The customer this call made is removed again only when Plesk positively refused the subscription and positively
+    /// holds none. A lost answer is not a refusal: the subscription may well exist, so the call throws and the retry
+    /// finds it.
+    /// </para>
+    /// </remarks>
+    public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelCreateResult.Refused(UnexplainedRefusal);
+        }
+
+        if (RefusalFor(context) is { } refusal)
+        {
+            return PanelCreateResult.Refused(refusal);
+        }
+
+        var serviceId = context.Service.ServiceId;
+        var ip = await _api.FindHostingIpAsync(connection, context.Server.IpAddress, ct);
+        if (ip.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        if (ip.Value is not { } address)
+        {
+            Logger.LogWarning("Plesk provisioning for service {ServiceId} found no shared IP address.", serviceId);
+            return PanelCreateResult.Refused(UnexplainedRefusal);
+        }
+
+        if (!await _api.AddCustomerAsync(connection, context.Username, context.Password, ct))
+        {
+            return await ReportExistingCustomerAsync(connection, context, ct);
+        }
+
+        var subscription = new PleskNewSubscription(
+            context.Username, context.DomainName, address, context.Package.Name, context.Username, context.Password);
+        var added = await _api.AddSubscriptionAsync(connection, subscription, ct);
+        if (added.IsSuccess)
+        {
+            Logger.LogInformation("Plesk account created for service {ServiceId}.", serviceId);
+            return PanelCreateResult.Created(context.Username, connection.BaseUrl);
+        }
+
+        var lookup = await _api.FindSubscriptionAsync(connection, context.Username, ct);
+        if (lookup.Value is { } made)
+        {
+            Logger.LogInformation("Plesk subscription for service {ServiceId} was made despite the refusal.",
+                serviceId);
+            return PanelCreateResult.AlreadyExists(context.Username, made.Domain, connection.BaseUrl);
+        }
+
+        if (lookup.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        // A refused order (a prohibited domain, an unknown plan) leaves nothing behind on the panel and holds no
+        // licence slot.
+        if (!await _api.DeleteCustomerAsync(connection, context.Username, ct))
+        {
+            Logger.LogWarning("Plesk customer of service {ServiceId} could not be removed after its subscription was " +
+                "refused.", serviceId);
+        }
+
+        Logger.LogWarning("Plesk refused to create the subscription for service {ServiceId}.", serviceId);
+        var reason = await ExplainRefusedOrderAsync(connection, context.Package, added.ErrorCode, ct);
+        return PanelCreateResult.Refused(reason);
+    }
+
+    /// <summary>Suspends the service's customer, and with it the subscription.</summary>
+    /// <param name="context">The server, the account and the host's reason, which Plesk has no field for.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, AlreadyApplied when the customer was already disabled, NotFound or Refused.</returns>
+    public async Task<PanelActionResult> SuspendAccountAsync(PanelSuspendContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        return await SetSuspendedAsync(connection, AccountOf(context.Service), true, ct);
+    }
+
+    /// <summary>Re-enables the service's customer, and with it the subscription.</summary>
+    /// <param name="context">The server and the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, AlreadyApplied when the customer was already active, NotFound or Refused.</returns>
+    public async Task<PanelActionResult> UnsuspendAccountAsync(PanelAccountContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        return await SetSuspendedAsync(connection, AccountOf(context.Service), false, ct);
+    }
+
+    /// <summary>Removes the service's customer together with its subscription.</summary>
+    /// <param name="context">The server, the account and the host's reason, which Plesk has no field for.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Succeeded; AlreadyApplied when Plesk positively reports the customer gone; Refused when it refuses and
+    /// the customer remains.
+    /// </returns>
+    public async Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        var login = AccountOf(context.Service);
+        if (await _api.DeleteCustomerAsync(connection, login, ct))
+        {
+            Logger.LogInformation("Plesk account {User} terminated.", login);
+            return PanelActionResult.Done();
+        }
+
+        // The wanted state, no account, may already be reached: only a positive "not found" says so.
+        if (await FindCustomerAsync(connection, login, ct) is null)
+        {
+            Logger.LogInformation("Plesk account {User} was already removed.", login);
+            return PanelActionResult.AlreadyDone();
+        }
+
+        return PanelActionResult.Refused(UnexplainedRefusal);
+    }
+
+    /// <summary>Moves the service's subscription onto another service plan.</summary>
+    /// <param name="context">The server, the account and the new package, which names the service plan.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, NotFound, or Refused (PackageUnknown for a plan Plesk does not have).</returns>
+    public async Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        if (!PleskInputRules.IsSendable(context.Package.Name))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
+        }
+
+        var plan = await _api.FindPlanGuidAsync(connection, context.Package.Name, ct);
+        if (plan.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        if (plan.Value is not { } guid)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
+        }
+
+        var login = AccountOf(context.Service);
+        if (await _api.SwitchSubscriptionPlanAsync(connection, login, guid, ct))
+        {
+            Logger.LogInformation("Plesk package changed for {User}.", login);
+            return PanelActionResult.Done();
+        }
+
+        return await ActionNotFoundOrRefusedAsync(connection, login, ct);
+    }
+
+    /// <summary>Changes the service's password on the panel and for its system (FTP/SSH) user.</summary>
+    /// <param name="context">The server, the account and the new password.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, NotFound or Refused.</returns>
+    /// <remarks>
+    /// The account is created with one password for both, so both change together; otherwise FTP and SSH would keep a
+    /// password the client can no longer see anywhere. A repeat sets both again, so a partial change is finished by the
+    /// retry.
+    /// </remarks>
+    public async Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        if (!PleskInputRules.IsSendable(context.NewPassword))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
+        }
+
+        var login = AccountOf(context.Service);
+        if (!await _api.SetCustomerPasswordAsync(connection, login, context.NewPassword, ct))
+        {
+            return await ActionNotFoundOrRefusedAsync(connection, login, ct);
+        }
+
+        if (!await _api.SetSystemUserPasswordAsync(connection, login, context.NewPassword, ct))
+        {
+            Logger.LogWarning("Plesk refused the system user password change for {User}.", login);
+            return PanelActionResult.Refused(UnexplainedRefusal);
+        }
+
+        Logger.LogInformation("Plesk password changed for {User}.", login);
+        return PanelActionResult.Done();
+    }
+
+    /// <summary>Opens a Plesk session for the service's customer and returns the link that enters it.</summary>
+    /// <param name="context">The server, the account and the address of the browser that will open the link.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The panel's session entry link, e.g.
+    /// <c>https://plesk.example.com:8443/enterprise/rsession_init.php?PLESKSESSID=...</c>;
+    /// NotFound; or Refused when no browser can have the caller's address (unknown, loopback, unspecified, link-local,
+    /// multicast, reserved or cloud metadata) or Plesk refuses the session.
+    /// </returns>
+    /// <remarks>
+    /// Plesk's <c>server.create_session</c> binds the session to the browser's address and refuses it from any other,
+    /// so a link issued without that address could not work and is never issued.
+    /// </remarks>
+    public async Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelSsoResult.Refused(UnexplainedRefusal);
+        }
+
+        var login = AccountOf(context.Service);
+        if (PleskBrowserAddress.Parse(context.CallerIp) is not { } browser)
+        {
+            // Loopback or unspecified is never a browser: the trusted-proxy step did not resolve the visitor, and a
+            // session bound to it could not be opened. The SDK has no refusal reason for it, so it is Other; an account
+            // Plesk does not hold is still NotFound, whatever the address.
+            Logger.LogWarning("Plesk SSO for {User} refused: no browser has the caller's address; check the trusted " +
+                "proxies.", login);
+            return await SsoNotFoundOrRefusedAsync(connection, login, ct);
+        }
+
+        if (browser.IsPrivate)
+        {
+            // Legitimate on a private network, but also what a proxy that was not trusted looks like.
+            Logger.LogWarning("Plesk SSO for {User} binds the session to a private address; if the link fails, check " +
+                "the trusted proxies.", login);
+        }
+
+        var session = await _api.CreateSessionAsync(connection, login, browser.Text, ct);
+        if (session.Value is not { } sessionId)
+        {
+            return await SsoNotFoundOrRefusedAsync(connection, login, ct);
+        }
+
+        Logger.LogInformation("Plesk session opened for {User}.", login);
+        return PanelSsoResult.Issued($"{connection.BaseUrl}{SessionEntryPath}{Uri.EscapeDataString(sessionId)}");
+    }
+
+    /// <summary>Reports the resource figures of an account. Plesk is not asked for them yet.</summary>
+    /// <param name="context">The server and the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Always NotSupported, so the host stops offering the feature for Plesk servers.</returns>
+    public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Task.FromResult(PanelUsageResult.NotSupported());
+    }
+
+    /// <summary>Checks that the saved key reaches the Plesk server, and reads its version and customer count.</summary>
+    /// <param name="context">The server to test.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Connected with the version and the customer count; NotConfigured when the server has no key or no usable
+    /// address; AuthenticationFailed when Plesk refused the key; Unreachable when it did not answer like Plesk.
+    /// </returns>
+    public async Task<PanelConnectionTestResult> TestConnectionAsync(PanelTestConnectionContext context,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
+        }
+
+        try
+        {
+            var info = await _api.GetServerInfoAsync(connection, ct);
+            return info.Value is { } found
+                ? PanelConnectionTestResult.Connected(found.Version, found.CustomerCount)
+                : PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
+        }
+        catch (PleskApiException ex)
+        {
+            // The exception type and the HTTP status only, never a message: the connection test is the one place an
+            // unreachable panel is an answer.
+            Logger.LogWarning(
+                "Plesk connection test failed for server {ServerId} ({ErrorType}, HTTP {HttpStatus}).",
+                context.Server.ServerId,
+                ex.GetType().Name,
+                ex.HttpStatus);
+            return PanelConnectionTestResult.Failed(ex.IsAuthenticationRefusal
+                ? PanelConnectionOutcome.AuthenticationFailed : PanelConnectionOutcome.Unreachable);
+        }
+    }
+
+    /// <summary>Lists the accounts Plesk holds. Plesk is not asked for them yet.</summary>
+    /// <param name="context">The server and the cursor of the page wanted.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Always NotSupported, so the host does not reconcile Plesk servers.</returns>
+    public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Task.FromResult(PanelAccountListResult.NotSupported());
+    }
+
+    /// <summary>Finds the reason a create's values cannot be sent to Plesk at all.</summary>
+    /// <param name="context">The create.</param>
+    /// <returns>
+    /// The reason that names the first value the XML API cannot carry; null when every value can be
+    /// sent.
+    /// </returns>
+    private static PanelRefusalReason? RefusalFor(PanelCreateAccountContext context)
+    {
+        if (!PleskInputRules.IsSendable(context.Username))
+        {
+            return PanelRefusalReason.UsernameInvalid;
+        }
+
+        if (!PleskInputRules.IsSendable(context.DomainName))
+        {
+            return PanelRefusalReason.DomainInvalid;
+        }
+
+        if (!PleskInputRules.IsSendable(context.Password))
+        {
+            return PanelRefusalReason.PasswordRejected;
+        }
+
+        return PleskInputRules.IsSendable(context.Package.Name) ? null : PanelRefusalReason.PackageUnknown;
+    }
+
+    /// <summary>Reads the customer login of a service: the provisioning reference the create returned.</summary>
+    /// <param name="service">The service and its account.</param>
+    /// <returns>The customer's login.</returns>
+    /// <exception cref="ArgumentException">
+    /// The service has no provisioning reference, which only a create may lack, or
+    /// it is not one this plugin returned.
+    /// </exception>
+    private static string AccountOf(PanelService service)
+    {
+        var login = service.ProvisioningRef ?? throw new ArgumentException("An operation on an account needs its " +
+            "provisioning reference.", nameof(service));
+        return !PleskInputRules.IsSendable(login)
+            ? throw new ArgumentException("The provisioning reference is not one this plugin returned.",
+                nameof(service))
+            : login;
+    }
+
+    /// <summary>Reports a customer that already holds the username, without touching it.</summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="context">The create whose customer could not be made.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// AlreadyApplied with its subscription's domain, or with none when it has no subscription; Refused when
+    /// no such customer exists.
+    /// </returns>
+    private async Task<PanelCreateResult> ReportExistingCustomerAsync(PleskConnection connection,
+        PanelCreateAccountContext context, CancellationToken ct)
+    {
+        if (await FindCustomerAsync(connection, context.Username, ct) is null)
+        {
+            Logger.LogWarning("Plesk refused to create the customer for service {ServiceId}.",
+                context.Service.ServiceId);
+            return PanelCreateResult.Refused(UnexplainedRefusal);
+        }
+
+        var subscription = await _api.FindSubscriptionAsync(connection, context.Username, ct);
+        if (subscription.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        Logger.LogInformation("Plesk customer for service {ServiceId} already exists.", context.Service.ServiceId);
+        return PanelCreateResult.AlreadyExists(context.Username, subscription.Value?.Domain, connection.BaseUrl);
+    }
+
+    /// <summary>Works out why Plesk refused a subscription, in the host's terms.</summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="package">The package the subscription was ordered on.</param>
+    /// <param name="errorCode">The error code Plesk refused the subscription with.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// DomainInvalid for the code Plesk gives a refused domain; PackageUnknown when Plesk positively holds no
+    /// such plan; otherwise Other.
+    /// </returns>
+    private async Task<PanelRefusalReason> ExplainRefusedOrderAsync(PleskConnection connection, PanelPackage package,
+        int? errorCode, CancellationToken ct)
+    {
+        if (errorCode == PleskErrorCodes.NameRefused)
+        {
+            return PanelRefusalReason.DomainInvalid;
+        }
+
+        var plan = await _api.FindPlanGuidAsync(connection, package.Name, ct);
+        return plan.Outcome is PleskLookupOutcome.NotFound ? PanelRefusalReason.PackageUnknown : UnexplainedRefusal;
+    }
+
+    /// <summary>Disables or re-enables a customer, accepting one that is already as asked.</summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="login">The customer's login.</param>
+    /// <param name="suspended">Whether the customer is to be disabled.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Succeeded, AlreadyApplied when Plesk refused and the customer is already as asked, NotFound or
+    /// Refused.
+    /// </returns>
+    private async Task<PanelActionResult> SetSuspendedAsync(PleskConnection connection, string login, bool suspended,
+        CancellationToken ct)
+    {
+        if (await _api.SetCustomerSuspendedAsync(connection, login, suspended, ct))
+        {
+            Logger.LogInformation("Plesk account {User} suspended: {Suspended}.", login, suspended);
+            return PanelActionResult.Done();
+        }
+
+        var customer = await FindCustomerAsync(connection, login, ct);
+        if (customer is null)
+        {
+            return PanelActionResult.NotFound();
+        }
+
+        if (customer.IsSuspended == suspended)
+        {
+            Logger.LogInformation("Plesk account {User} was already suspended: {Suspended}.", login, suspended);
+            return PanelActionResult.AlreadyDone();
+        }
+
+        return PanelActionResult.Refused(UnexplainedRefusal);
+    }
+
+    /// <summary>
+    /// Resolves the connection for a server, and records the server when it cannot be addressed: no key, or a host name
+    /// or port that makes no address. The one place the plugin finds a server not configured, so every operation says
+    /// so alike.
+    /// </summary>
+    /// <param name="server">The server the host sent with the call.</param>
+    /// <param name="connection">The connection, when the server can be addressed.</param>
+    /// <returns><see langword="true"/> when <paramref name="connection"/> is set; otherwise nothing is sent.</returns>
+    private bool TryConnect(PanelServerConnection server, [NotNullWhen(true)] out PleskConnection? connection)
+    {
+        connection = PleskConnections.From(server);
+        if (connection is null)
+        {
+            Logger.LogWarning("Plesk server {ServerId} has no usable key or address; nothing was sent.",
+                server.ServerId);
+        }
+
+        return connection is not null;
+    }
+
+    /// <summary>
+    /// Tells an account that Plesk positively does not hold from one it refused to give a single sign-on for. Returns a
+    /// <see cref="PanelSsoResult"/>; <see cref="ActionNotFoundOrRefusedAsync"/> is its twin for a
+    /// <see cref="PanelActionResult"/>.
+    /// </summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="login">The customer's login.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
+    /// reason.
+    /// </returns>
+    private async Task<PanelSsoResult> SsoNotFoundOrRefusedAsync(PleskConnection connection, string login,
+        CancellationToken ct)
+    {
+        return await FindCustomerAsync(connection, login, ct) is null
+            ? PanelSsoResult.NotFound()
+            : PanelSsoResult.Refused(UnexplainedRefusal);
+    }
+
+    /// <summary>
+    /// Tells an account that Plesk positively does not hold from one it refused a change on. Returns a
+    /// <see cref="PanelActionResult"/>; <see cref="SsoNotFoundOrRefusedAsync"/> is its twin for a
+    /// <see cref="PanelSsoResult"/>.
+    /// </summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="login">The customer's login.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
+    /// reason.
+    /// </returns>
+    private async Task<PanelActionResult> ActionNotFoundOrRefusedAsync(PleskConnection connection, string login,
+        CancellationToken ct)
+    {
+        return await FindCustomerAsync(connection, login, ct) is null
+            ? PanelActionResult.NotFound()
+            : PanelActionResult.Refused(UnexplainedRefusal);
+    }
+
+    /// <summary>
+    /// Looks a customer up, treating anything but a positive answer as an operation that cannot be
+    /// decided.
+    /// </summary>
+    /// <param name="connection">The server.</param>
+    /// <param name="login">The customer's login.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The customer, or null when Plesk positively holds none.</returns>
+    /// <exception cref="PleskApiException">Plesk's answer does not say whether the customer exists.</exception>
+    private async Task<PleskCustomer?> FindCustomerAsync(PleskConnection connection, string login, CancellationToken ct)
+    {
+        var lookup = await _api.FindCustomerAsync(connection, login, ct);
+        return lookup.Outcome is PleskLookupOutcome.Unknown ? throw PleskApiException.Undecided() : lookup.Value;
+    }
+}
