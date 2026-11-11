@@ -79,8 +79,10 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>A refused suspend whose lookup cannot be read throws: the state is unknown, so the host
-    /// retries.</summary>
+    /// <summary>
+    /// A refused suspend whose lookup cannot be read throws: the state is unknown, so the host
+    /// retries.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Suspend_Throws_WhenTheStateCannotBeRead()
@@ -130,8 +132,10 @@ public sealed class PleskAccountOperationTests
         harness.Handler.Requests.Should().ContainSingle().Which.Body.Should().Contain("<customer><del>");
     }
 
-    /// <summary>A refused terminate of a customer Plesk positively reports gone is already applied, never not
-    /// found.</summary>
+    /// <summary>
+    /// A refused terminate of a customer Plesk positively reports gone is already applied, never not
+    /// found.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Terminate_IsAlreadyApplied_WhenTheCustomerIsAlreadyGone()
@@ -184,8 +188,10 @@ public sealed class PleskAccountOperationTests
             .And.Contain("<plan-guid>plan-guid-4</plan-guid>");
     }
 
-    /// <summary>Changing to a plan the server does not have is refused as an unknown package before any switch is
-    /// sent.</summary>
+    /// <summary>
+    /// Changing to a plan the server does not have is refused as an unknown package before any switch is
+    /// sent.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePackage_IsRefusedAsPackageUnknown_WhenThePlanDoesNotExist()
@@ -216,8 +222,10 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>Changing the password changes it for the panel customer and for the subscription's system
-    /// user.</summary>
+    /// <summary>
+    /// Changing the password changes it for the panel customer and for the subscription's system
+    /// user.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePassword_ChangesThePanelAndTheSystemUser()
@@ -251,8 +259,10 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>A system user password Plesk refuses is a refusal, since the two passwords must not drift
-    /// apart.</summary>
+    /// <summary>
+    /// A system user password Plesk refuses is a refusal, since the two passwords must not drift
+    /// apart.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePassword_IsRefused_WhenThePleskRefusesTheSystemUser()
@@ -266,8 +276,10 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
     }
 
-    /// <summary>A plan lookup Plesk refuses is unknown, not "no such plan": the change throws and no switch is
-    /// sent.</summary>
+    /// <summary>
+    /// A plan lookup Plesk refuses is unknown, not "no such plan": the change throws and no switch is
+    /// sent.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePackage_Throws_WhenThePlanLookupIsUnknown()
@@ -312,8 +324,10 @@ public sealed class PleskAccountOperationTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A reference with a control character is not one this plugin returned: the host's call is wrong, and
-    /// nothing is sent.</summary>
+    /// <summary>
+    /// A reference with a control character is not one this plugin returned: the host's call is wrong, and
+    /// nothing is sent.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Operation_Throws_WhenTheReferenceHoldsAControlCharacter()
@@ -327,8 +341,10 @@ public sealed class PleskAccountOperationTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by
-    /// its own rules; only the connection test names it.</summary>
+    /// <summary>
+    /// A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by
+    /// its own rules; only the connection test names it.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Suspend_Throws_WhenPleskRefusesTheKey()

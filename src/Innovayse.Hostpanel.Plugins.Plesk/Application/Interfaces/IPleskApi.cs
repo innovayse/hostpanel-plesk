@@ -14,8 +14,10 @@ public interface IPleskApi
     /// <summary>Reads the server's version and customer count, which also proves the key works.</summary>
     /// <param name="connection">The server to ask.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The details; "unknown" when Plesk refused the request, for example because it refused the
-    /// key.</returns>
+    /// <returns>
+    /// The details; "unknown" when Plesk refused the request, for example because it refused the
+    /// key.
+    /// </returns>
     Task<PleskLookup<PleskServerInfo>> GetServerInfoAsync(PleskConnection connection, CancellationToken ct);
 
     /// <summary>Looks a customer up by login.</summary>
@@ -38,8 +40,10 @@ public interface IPleskApi
     /// <param name="login">The customer's login.</param>
     /// <param name="suspended">Whether the customer is to be disabled.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><see langword="true"/> when Plesk accepted it; Plesk accepts it too when the customer is already in
-    /// that state.</returns>
+    /// <returns>
+    /// <see langword="true"/> when Plesk accepted it; Plesk accepts it too when the customer is already in
+    /// that state.
+    /// </returns>
     Task<bool> SetCustomerSuspendedAsync(PleskConnection connection, string login, bool suspended,
         CancellationToken ct);
 
@@ -74,8 +78,10 @@ public interface IPleskApi
     /// <param name="connection">The server to create it on.</param>
     /// <param name="subscription">What the subscription is made of.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether Plesk accepted it and, when it did not, its error code, which the plugin turns into a refusal
-    /// reason.</returns>
+    /// <returns>
+    /// Whether Plesk accepted it and, when it did not, its error code, which the plugin turns into a refusal
+    /// reason.
+    /// </returns>
     Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription,
         CancellationToken ct);
 

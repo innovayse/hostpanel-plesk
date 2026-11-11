@@ -78,8 +78,10 @@ public sealed class PleskProvisioningContractTests
             harness.Plugin, new PanelChangePasswordContext(account.Server, account.Service, "N3w&pass"));
     }
 
-    /// <summary>A repeated terminate succeeds every time: once the account is gone, a repeat is already applied, never
-    /// not found.</summary>
+    /// <summary>
+    /// A repeated terminate succeeds every time: once the account is gone, a repeat is already applied, never
+    /// not found.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Terminate_IsIdempotent()
@@ -92,8 +94,10 @@ public sealed class PleskProvisioningContractTests
         ((FakePleskServer)harness.Handler).HasCustomer(PleskHarness.Login).Should().BeFalse();
     }
 
-    /// <summary>An account Plesk does not hold is not found by every operation that can say so, and no call
-    /// throws.</summary>
+    /// <summary>
+    /// An account Plesk does not hold is not found by every operation that can say so, and no call
+    /// throws.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task UnknownAccount_IsNotFound()
@@ -105,8 +109,10 @@ public sealed class PleskProvisioningContractTests
             new PanelPackage(FakePleskServer.PlanName));
     }
 
-    /// <summary>The connection test answers for a good key, a wrong key and a server that cannot be reached, and never
-    /// throws.</summary>
+    /// <summary>
+    /// The connection test answers for a good key, a wrong key and a server that cannot be reached, and never
+    /// throws.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task TestConnection_Answers_WhateverTheServerDoes()

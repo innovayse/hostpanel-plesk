@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net;
 using System.Net.Sockets;
 
@@ -35,8 +36,10 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
     /// <summary>The second octet of the private block 192.168.0.0/16.</summary>
     private const byte Rfc1918Block192SecondOctet = 168;
 
-    /// <summary>The first octet of the link-local block 169.254.0.0/16, which holds the cloud metadata
-    /// address.</summary>
+    /// <summary>
+    /// The first octet of the link-local block 169.254.0.0/16, which holds the cloud metadata
+    /// address.
+    /// </summary>
     private const byte LinkLocalFirstOctet = 169;
 
     /// <summary>The second octet of the link-local block 169.254.0.0/16.</summary>
@@ -62,14 +65,11 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
 
     /// <summary>
     /// Cloud metadata endpoints that sit inside a range that would otherwise be called private (IPv6 unique local,
-    /// carrier-grade NAT), so they are named one by one. Read only: it is wrapped, and nothing hands out the array.
+    /// carrier-grade NAT), so they are named one by one. They are kept as text in a frozen set, so nothing about them
+    /// can change after the type is loaded.
     /// </summary>
-    private static readonly IReadOnlyList<IPAddress> MetadataEndpoints = Array.AsReadOnly(
-        new[]
-        {
-            IPAddress.Parse("fd00:ec2::254"),
-            IPAddress.Parse("100.100.100.200"),
-        });
+    private static readonly FrozenSet<string> MetadataEndpoints = new[] { "fd00:ec2::254",
+        "100.100.100.200" }.ToFrozenSet();
 
     /// <summary>Reads an address the way Plesk will see the browser's connection.</summary>
     /// <param name="text">The address as the host reports it; null or white space when unknown.</param>
@@ -108,15 +108,17 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
         return new PleskBrowserAddress(address.ToString(), isPrivate);
     }
 
-    /// <summary>Tells whether no browser can have an address: loopback, unspecified, broadcast, link-local, multicast,
-    /// reserved or cloud metadata.</summary>
+    /// <summary>
+    /// Tells whether no browser can have an address: loopback, unspecified, broadcast, link-local, multicast,
+    /// reserved or cloud metadata.
+    /// </summary>
     /// <param name="address">The address, without a zone id and not IPv4-mapped.</param>
     /// <returns><see langword="true"/> when the address is in one of those ranges.</returns>
     private static bool IsNeverABrowser(IPAddress address)
     {
         if (IPAddress.IsLoopback(address)
             || address.Equals(IPAddress.IPv6Any)
-            || MetadataEndpoints.Contains(address))
+            || MetadataEndpoints.Contains(address.ToString()))
         {
             return true;
         }
@@ -134,8 +136,10 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
 
     /// <summary>Tells whether an IPv6 address is on a private network.</summary>
     /// <param name="address">The address.</param>
-    /// <returns><see langword="true"/> for a unique-local (<c>fc00::/7</c>) or the deprecated site-local
-    /// address.</returns>
+    /// <returns>
+    /// <see langword="true"/> for a unique-local (<c>fc00::/7</c>) or the deprecated site-local
+    /// address.
+    /// </returns>
     private static bool IsPrivateV6(IPAddress address)
     {
         var first = address.GetAddressBytes()[0];

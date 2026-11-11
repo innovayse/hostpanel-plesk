@@ -9,8 +9,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 /// </summary>
 public sealed class ScriptedPleskHandler : RecordingHandler
 {
-    /// <summary>The replies still to be sent, oldest first; each builds a fresh response, or throws for a
-    /// failure.</summary>
+    /// <summary>
+    /// The replies still to be sent, oldest first; each builds a fresh response, or throws for a
+    /// failure.
+    /// </summary>
     private readonly Queue<Func<HttpResponseMessage>> _replies = new();
 
     /// <summary>Queues a reply with status 200.</summary>
@@ -31,8 +33,10 @@ public sealed class ScriptedPleskHandler : RecordingHandler
         });
     }
 
-    /// <summary>Queues a reply with status 200 whose content the test builds, for a body of a particular
-    /// shape.</summary>
+    /// <summary>
+    /// Queues a reply with status 200 whose content the test builds, for a body of a particular
+    /// shape.
+    /// </summary>
     /// <param name="content">The response content.</param>
     public void Enqueue(HttpContent content)
     {

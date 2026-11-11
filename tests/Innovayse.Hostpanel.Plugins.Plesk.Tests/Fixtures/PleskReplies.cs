@@ -1,7 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 
-/// <summary>The reply bodies a Plesk 18.0.82 server answered with, as the scripted stand-in sends them. Logins, domains
-/// and keys are invented.</summary>
+/// <summary>
+/// The reply bodies a Plesk 18.0.82 server answered with, as the scripted stand-in sends them. Logins, domains
+/// and keys are invented.
+/// </summary>
 public static class PleskReplies
 {
     /// <summary>A customer add, set or del that succeeded.</summary>
@@ -90,8 +92,9 @@ public static class PleskReplies
             """</ip_info></addresses></result></get></ip></packet>""";
 
     /// <summary>The addresses of a Plesk node that lists none at all.</summary>
-    public const string NoAddresses = "<packet><ip><get><result><status>ok</status><addresses/></result></get></ip>" +
-        "</packet>";
+    public const string NoAddresses =
+        "<packet><ip><get><result><status>ok</status>" +
+        "<addresses/></result></get></ip></packet>";
 
     /// <summary>The server statistics a connection test reads.</summary>
     public const string ServerStat =

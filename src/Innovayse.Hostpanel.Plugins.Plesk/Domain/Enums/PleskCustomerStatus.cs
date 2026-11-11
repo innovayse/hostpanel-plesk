@@ -1,7 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
 
-/// <summary>The customer status values the Plesk XML API uses in <c>gen_info</c>; the numbers are Plesk's
-/// own.</summary>
+/// <summary>
+/// The customer status values the Plesk XML API uses in <c>gen_info</c>; the numbers are Plesk's
+/// own.
+/// </summary>
 public enum PleskCustomerStatus
 {
     /// <summary>The customer is active.</summary>

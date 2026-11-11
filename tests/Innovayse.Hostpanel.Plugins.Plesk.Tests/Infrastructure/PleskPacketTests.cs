@@ -40,8 +40,10 @@ public sealed class PleskPacketTests
         reply.Result!.Element("id")!.Value.Should().Be("2");
     }
 
-    /// <summary>A refusal raised before the operation is read (wrong key, plain HTTP) is read from
-    /// <c>system</c>.</summary>
+    /// <summary>
+    /// A refusal raised before the operation is read (wrong key, plain HTTP) is read from
+    /// <c>system</c>.
+    /// </summary>
     [Fact]
     public void Parse_ReadsASystemLevelRefusal()
     {

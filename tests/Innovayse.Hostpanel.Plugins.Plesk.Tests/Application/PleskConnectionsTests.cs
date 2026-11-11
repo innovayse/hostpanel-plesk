@@ -3,8 +3,10 @@ using Innovayse.Hostpanel.Plugins.Plesk.Application;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 
-/// <summary>Tests for <see cref="PleskConnections"/>: how the server the host sends becomes an address and a
-/// key.</summary>
+/// <summary>
+/// Tests for <see cref="PleskConnections"/>: how the server the host sends becomes an address and a
+/// key.
+/// </summary>
 public sealed class PleskConnectionsTests
 {
     /// <summary>Builds a server for a test.</summary>
@@ -47,8 +49,10 @@ public sealed class PleskConnectionsTests
         PleskConnections.From(Server(hostname))!.BaseUrl.Should().Be("https://[2001:db8::1]:8443");
     }
 
-    /// <summary>A server without a key, a host name or a usable address makes no connection, so nothing is
-    /// sent.</summary>
+    /// <summary>
+    /// A server without a key, a host name or a usable address makes no connection, so nothing is
+    /// sent.
+    /// </summary>
     /// <param name="hostname">The host name.</param>
     /// <param name="port">The saved port.</param>
     /// <param name="key">The key.</param>

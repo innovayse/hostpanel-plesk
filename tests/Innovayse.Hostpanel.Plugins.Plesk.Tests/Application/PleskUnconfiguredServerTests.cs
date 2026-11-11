@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
+using Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 
@@ -26,8 +27,10 @@ public sealed class PleskUnconfiguredServerTests
         return (result.Outcome, result.Reason);
     }
 
-    /// <summary>Every operation on an account is refused as Other, and no request is sent, when the server has no
-    /// key.</summary>
+    /// <summary>
+    /// Every operation on an account is refused as Other, and no request is sent, when the server has no
+    /// key.
+    /// </summary>
     /// <param name="operation">The operation.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
@@ -55,8 +58,10 @@ public sealed class PleskUnconfiguredServerTests
                 new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Unlimited")), ct)),
             AccountOperation.ChangePassword => Describe(await plugin.ChangePasswordAsync(
                 new PanelChangePasswordContext(account.Server, account.Service, "N3w&pass"), ct)),
-            _ => Describe(await plugin.CreateSsoLinkAsync(new PanelSsoContext(account.Server, account.Service,
-                "203.0.113.50"), ct)),
+            AccountOperation.SingleSignOn => Describe(await plugin.CreateSsoLinkAsync(
+                new PanelSsoContext(account.Server, account.Service, "203.0.113.50"), ct)),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation), operation,
+                "The theory covers every operation."),
         };
 
         answer.Should().Be((PanelOperationOutcome.Refused, (PanelRefusalReason?)PanelRefusalReason.Other));

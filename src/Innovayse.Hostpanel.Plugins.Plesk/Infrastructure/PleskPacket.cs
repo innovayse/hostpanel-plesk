@@ -17,14 +17,6 @@ internal static class PleskPacket
     /// <summary>The status text Plesk answers a successful operation with.</summary>
     private const string OkStatus = "ok";
 
-    /// <summary>How a reply is read: no DTD, and no resolver to fetch anything with. Read only: no member is exposed
-    /// and none is changed after it is built.</summary>
-    private static readonly XmlReaderSettings ReaderSettings = new()
-    {
-        DtdProcessing = DtdProcessing.Prohibit,
-        XmlResolver = null,
-    };
-
     /// <summary>Wraps one operation in a request packet.</summary>
     /// <param name="operation">The operation, e.g.
     /// <c>&lt;customer&gt;&lt;get&gt;...&lt;/get&gt;&lt;/customer&gt;</c>.</param>
@@ -47,7 +39,8 @@ internal static class PleskPacket
         try
         {
             // A reply never holds a DTD, so one is refused instead of being expanded or fetched.
-            using var reader = XmlReader.Create(new StringReader(body), ReaderSettings);
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            using var reader = XmlReader.Create(new StringReader(body), settings);
             root = XElement.Load(reader);
         }
         catch (XmlException)

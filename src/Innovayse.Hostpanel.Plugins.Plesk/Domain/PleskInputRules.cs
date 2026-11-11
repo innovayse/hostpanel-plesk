@@ -10,18 +10,24 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 /// </summary>
 public static class PleskInputRules
 {
-    /// <summary>The first non-character at the end of the Basic Multilingual Plane, which XML 1.0 does not
-    /// allow.</summary>
+    /// <summary>
+    /// The first non-character at the end of the Basic Multilingual Plane, which XML 1.0 does not
+    /// allow.
+    /// </summary>
     private const char NonCharacterFffe = '\uFFFE';
 
-    /// <summary>The second non-character at the end of the Basic Multilingual Plane, which XML 1.0 does not
-    /// allow.</summary>
+    /// <summary>
+    /// The second non-character at the end of the Basic Multilingual Plane, which XML 1.0 does not
+    /// allow.
+    /// </summary>
     private const char NonCharacterFfff = '\uFFFF';
 
     /// <summary>Tells whether a value may be sent to Plesk.</summary>
     /// <param name="value">The value.</param>
-    /// <returns><see langword="false"/> when the value holds a control character, a lone surrogate, U+FFFE or
-    /// U+FFFF.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the value holds a control character, a lone surrogate, U+FFFE or
+    /// U+FFFF.
+    /// </returns>
     public static bool IsSendable(string value)
     {
         ArgumentNullException.ThrowIfNull(value);

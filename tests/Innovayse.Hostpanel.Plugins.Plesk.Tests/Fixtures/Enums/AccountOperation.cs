@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
+namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures.Enums;
 
 /// <summary>The operations on an existing account, so one theory can run the same check over each of them.</summary>
 public enum AccountOperation

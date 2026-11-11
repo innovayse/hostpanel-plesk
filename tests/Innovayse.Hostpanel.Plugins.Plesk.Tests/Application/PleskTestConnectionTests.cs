@@ -29,8 +29,10 @@ public sealed class PleskTestConnectionTests
             .Be("<packet><server><get><stat /></get></server></packet>");
     }
 
-    /// <summary>The plugin's own port is used when the server has none saved, and the saved one and the scheme when it
-    /// has.</summary>
+    /// <summary>
+    /// The plugin's own port is used when the server has none saved, and the saved one and the scheme when it
+    /// has.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Address_FollowsTheServersPortAndScheme()
@@ -62,8 +64,10 @@ public sealed class PleskTestConnectionTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A key with a control character cannot be sent: the server counts as not configured, and nothing is
-    /// sent.</summary>
+    /// <summary>
+    /// A key with a control character cannot be sent: the server counts as not configured, and nothing is
+    /// sent.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task NotConfigured_WhenTheKeyHoldsAControlCharacter()
@@ -99,8 +103,10 @@ public sealed class PleskTestConnectionTests
         result.AccountCount.Should().BeNull();
     }
 
-    /// <summary>A server that errors, answers something else, or cannot be reached is unreachable, never an
-    /// exception.</summary>
+    /// <summary>
+    /// A server that errors, answers something else, or cannot be reached is unreachable, never an
+    /// exception.
+    /// </summary>
     /// <param name="scenario">What the stand-in server does.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
@@ -132,8 +138,10 @@ public sealed class PleskTestConnectionTests
         harness.Logger.Messages.Should().NotContain(m => m.Contains("203.0.113.9"));
     }
 
-    /// <summary>A statistics reply without the statistics is not a Plesk answer: the server counts as
-    /// unreachable.</summary>
+    /// <summary>
+    /// A statistics reply without the statistics is not a Plesk answer: the server counts as
+    /// unreachable.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Unreachable_WhenTheStatisticsAreMissing()

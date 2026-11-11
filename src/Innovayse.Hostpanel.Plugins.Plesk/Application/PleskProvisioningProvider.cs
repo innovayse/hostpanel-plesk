@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
@@ -38,14 +39,13 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// <b>Refusal reasons.</b> Input the XML API cannot carry (see <see cref="PleskInputRules"/>) in a user name, domain,
 /// password or package is refused before anything is sent, as <see cref="PanelRefusalReason.UsernameInvalid"/>,
 /// <see cref="PanelRefusalReason.DomainInvalid"/>, <see cref="PanelRefusalReason.PasswordRejected"/> or
-/// <see cref="PanelRefusalReason.PackageUnknown"/>. A refused subscription is
-/// <see cref="PanelRefusalReason.DomainInvalid"/>
-/// when Plesk answers <see cref="PleskErrorCodes.NameRefused"/> and <see cref="PanelRefusalReason.PackageUnknown"/>
-/// when it positively holds no such plan. Every other refusal stays <see cref="PanelRefusalReason.Other"/>, because the
-/// plugin has no live Plesk server to verify more codes against: a customer or system user password Plesk refuses, a
-/// customer it refuses to create or change, no shared address on the node, a server with no usable key or address (a
-/// misconfiguration, not denied credentials), and a single sign-on address no browser can have (the SDK has no reason
-/// for it).
+/// <see cref="PanelRefusalReason.PackageUnknown"/>.
+/// A refused subscription is <see cref="PanelRefusalReason.DomainInvalid"/> when Plesk answers
+/// <see cref="PleskErrorCodes.NameRefused"/>, and <see cref="PanelRefusalReason.PackageUnknown"/> when it positively
+/// holds no such plan. Every other refusal stays <see cref="PanelRefusalReason.Other"/>, because the plugin has no live
+/// Plesk server to verify more codes against: a customer or system user password Plesk refuses, a customer it refuses
+/// to create or change, no shared address on the node, a server with no usable key or address (a misconfiguration, not
+/// denied credentials), and a single sign-on address no browser can have (the SDK has no reason for it).
 /// </para>
 /// </remarks>
 public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
@@ -103,9 +103,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelCreateResult.Refused(UnexplainedRefusal);
         }
 
@@ -163,8 +162,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
 
         Logger.LogWarning("Plesk refused to create the subscription for service {ServiceId}.", serviceId);
-        return PanelCreateResult.Refused(await ExplainRefusedOrderAsync(connection, context.Package, added.ErrorCode,
-            ct));
+        var reason = await ExplainRefusedOrderAsync(connection, context.Package, added.ErrorCode, ct);
+        return PanelCreateResult.Refused(reason);
     }
 
     /// <summary>Suspends the service's customer, and with it the subscription.</summary>
@@ -174,9 +173,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> SuspendAccountAsync(PanelSuspendContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelActionResult.Refused(UnexplainedRefusal);
         }
 
@@ -190,9 +188,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> UnsuspendAccountAsync(PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelActionResult.Refused(UnexplainedRefusal);
         }
 
@@ -202,14 +199,15 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <summary>Removes the service's customer together with its subscription.</summary>
     /// <param name="context">The server, the account and the host's reason, which Plesk has no field for.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Succeeded; AlreadyApplied when Plesk positively reports the customer gone; Refused when it refuses and
-    /// the customer remains.</returns>
+    /// <returns>
+    /// Succeeded; AlreadyApplied when Plesk positively reports the customer gone; Refused when it refuses and
+    /// the customer remains.
+    /// </returns>
     public async Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelActionResult.Refused(UnexplainedRefusal);
         }
 
@@ -237,9 +235,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelActionResult.Refused(UnexplainedRefusal);
         }
 
@@ -281,9 +278,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelActionResult.Refused(UnexplainedRefusal);
         }
 
@@ -324,9 +320,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public async Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
-            LogNotConfigured(context.Server);
             return PanelSsoResult.Refused(UnexplainedRefusal);
         }
 
@@ -379,7 +374,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (PleskConnections.From(context.Server) is not { } connection)
+        if (!TryConnect(context.Server, out var connection))
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
         }
@@ -393,10 +388,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
         catch (PleskApiException ex)
         {
-            // The exception type and status only: the connection test is the one place an unreachable panel is an
-            // answer.
-            Logger.LogWarning("Plesk connection test failed for server {ServerId} ({ErrorType}).",
-                context.Server.ServerId, ex.GetType().Name);
+            // The exception type and the HTTP status only, never a message: the connection test is the one place an
+            // unreachable panel is an answer.
+            Logger.LogWarning(
+                "Plesk connection test failed for server {ServerId} ({ErrorType}, HTTP {HttpStatus}).",
+                context.Server.ServerId,
+                ex.GetType().Name,
+                ex.HttpStatus);
             return PanelConnectionTestResult.Failed(ex.IsAuthenticationRefusal
                 ? PanelConnectionOutcome.AuthenticationFailed : PanelConnectionOutcome.Unreachable);
         }
@@ -414,8 +412,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
     /// <summary>Finds the reason a create's values cannot be sent to Plesk at all.</summary>
     /// <param name="context">The create.</param>
-    /// <returns>The reason that names the first value the XML API cannot carry; null when every value can be
-    /// sent.</returns>
+    /// <returns>
+    /// The reason that names the first value the XML API cannot carry; null when every value can be
+    /// sent.
+    /// </returns>
     private static PanelRefusalReason? RefusalFor(PanelCreateAccountContext context)
     {
         if (!PleskInputRules.IsSendable(context.Username))
@@ -439,8 +439,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <summary>Reads the customer login of a service: the provisioning reference the create returned.</summary>
     /// <param name="service">The service and its account.</param>
     /// <returns>The customer's login.</returns>
-    /// <exception cref="ArgumentException">The service has no provisioning reference, which only a create may lack, or
-    /// it is not one this plugin returned.</exception>
+    /// <exception cref="ArgumentException">
+    /// The service has no provisioning reference, which only a create may lack, or
+    /// it is not one this plugin returned.
+    /// </exception>
     private static string AccountOf(PanelService service)
     {
         var login = service.ProvisioningRef ?? throw new ArgumentException("An operation on an account needs its " +
@@ -455,8 +457,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="connection">The server.</param>
     /// <param name="context">The create whose customer could not be made.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>AlreadyApplied with its subscription's domain, or with none when it has no subscription; Refused when
-    /// no such customer exists.</returns>
+    /// <returns>
+    /// AlreadyApplied with its subscription's domain, or with none when it has no subscription; Refused when
+    /// no such customer exists.
+    /// </returns>
     private async Task<PanelCreateResult> ReportExistingCustomerAsync(PleskConnection connection,
         PanelCreateAccountContext context, CancellationToken ct)
     {
@@ -482,8 +486,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="package">The package the subscription was ordered on.</param>
     /// <param name="errorCode">The error code Plesk refused the subscription with.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>DomainInvalid for the code Plesk gives a refused domain; PackageUnknown when Plesk positively holds no
-    /// such plan; otherwise Other.</returns>
+    /// <returns>
+    /// DomainInvalid for the code Plesk gives a refused domain; PackageUnknown when Plesk positively holds no
+    /// such plan; otherwise Other.
+    /// </returns>
     private async Task<PanelRefusalReason> ExplainRefusedOrderAsync(PleskConnection connection, PanelPackage package,
         int? errorCode, CancellationToken ct)
     {
@@ -501,8 +507,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="login">The customer's login.</param>
     /// <param name="suspended">Whether the customer is to be disabled.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Succeeded, AlreadyApplied when Plesk refused and the customer is already as asked, NotFound or
-    /// Refused.</returns>
+    /// <returns>
+    /// Succeeded, AlreadyApplied when Plesk refused and the customer is already as asked, NotFound or
+    /// Refused.
+    /// </returns>
     private async Task<PanelActionResult> SetSuspendedAsync(PleskConnection connection, string login, bool suspended,
         CancellationToken ct)
     {
@@ -527,12 +535,24 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         return PanelActionResult.Refused(UnexplainedRefusal);
     }
 
-    /// <summary>Records that a server cannot be addressed: no key, or a host name or port that makes no
-    /// address.</summary>
-    /// <param name="server">The server.</param>
-    private void LogNotConfigured(PanelServerConnection server)
+    /// <summary>
+    /// Resolves the connection for a server, and records the server when it cannot be addressed: no key, or a host name
+    /// or port that makes no address. The one place the plugin finds a server not configured, so every operation says
+    /// so alike.
+    /// </summary>
+    /// <param name="server">The server the host sent with the call.</param>
+    /// <param name="connection">The connection, when the server can be addressed.</param>
+    /// <returns><see langword="true"/> when <paramref name="connection"/> is set; otherwise nothing is sent.</returns>
+    private bool TryConnect(PanelServerConnection server, [NotNullWhen(true)] out PleskConnection? connection)
     {
-        Logger.LogWarning("Plesk server {ServerId} has no usable key or address; nothing was sent.", server.ServerId);
+        connection = PleskConnections.From(server);
+        if (connection is null)
+        {
+            Logger.LogWarning("Plesk server {ServerId} has no usable key or address; nothing was sent.",
+                server.ServerId);
+        }
+
+        return connection is not null;
     }
 
     /// <summary>
@@ -543,8 +563,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="connection">The server.</param>
     /// <param name="login">The customer's login.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
-    /// reason.</returns>
+    /// <returns>
+    /// NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
+    /// reason.
+    /// </returns>
     private async Task<PanelSsoResult> SsoNotFoundOrRefusedAsync(PleskConnection connection, string login,
         CancellationToken ct)
     {
@@ -561,8 +583,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="connection">The server.</param>
     /// <param name="login">The customer's login.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
-    /// reason.</returns>
+    /// <returns>
+    /// NotFound when Plesk positively holds no such customer; otherwise Refused for an unexplained
+    /// reason.
+    /// </returns>
     private async Task<PanelActionResult> ActionNotFoundOrRefusedAsync(PleskConnection connection, string login,
         CancellationToken ct)
     {
@@ -571,8 +595,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             : PanelActionResult.Refused(UnexplainedRefusal);
     }
 
-    /// <summary>Looks a customer up, treating anything but a positive answer as an operation that cannot be
-    /// decided.</summary>
+    /// <summary>
+    /// Looks a customer up, treating anything but a positive answer as an operation that cannot be
+    /// decided.
+    /// </summary>
     /// <param name="connection">The server.</param>
     /// <param name="login">The customer's login.</param>
     /// <param name="ct">Cancellation token.</param>

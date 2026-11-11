@@ -6,8 +6,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 /// <summary>Tests for the small Domain types: what their printed form hides, and what a lookup says.</summary>
 public sealed class PleskRecordsTests
 {
-    /// <summary>The printed form of a connection never shows the key, which would otherwise reach a log or an exception
-    /// message.</summary>
+    /// <summary>
+    /// The printed form of a connection never shows the key, which would otherwise reach a log or an exception
+    /// message.
+    /// </summary>
     [Fact]
     public void Connection_PrintsWithoutTheKey()
     {
@@ -40,14 +42,15 @@ public sealed class PleskRecordsTests
         PleskLookup<string>.Unknown.Value.Should().BeNull();
     }
 
-    /// <summary>Only an authentication status counts as a refused key; the exception carries a fixed
-    /// sentence.</summary>
+    /// <summary>The client says whether a status is a refused key; every other exception is not one, and carries a
+    /// fixed sentence.</summary>
     [Fact]
-    public void ApiException_KnowsAnAuthenticationRefusal()
+    public void ApiException_CarriesWhatTheClientDecided()
     {
-        PleskApiException.Status(401).IsAuthenticationRefusal.Should().BeTrue();
-        PleskApiException.Status(403).IsAuthenticationRefusal.Should().BeTrue();
-        PleskApiException.Status(502).IsAuthenticationRefusal.Should().BeFalse();
+        PleskApiException.Status(403, true).IsAuthenticationRefusal.Should().BeTrue();
+        PleskApiException.Status(403, true).HttpStatus.Should().Be(403);
+        PleskApiException.Status(502, false).IsAuthenticationRefusal.Should().BeFalse();
+        PleskApiException.TooLarge().IsAuthenticationRefusal.Should().BeFalse();
         PleskApiException.Unreachable().IsAuthenticationRefusal.Should().BeFalse();
         PleskApiException.NotAReply().HttpStatus.Should().BeNull();
         PleskApiException.Undecided().Message.Should().NotBeNullOrWhiteSpace();

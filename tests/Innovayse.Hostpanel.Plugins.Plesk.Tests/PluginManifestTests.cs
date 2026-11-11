@@ -53,8 +53,10 @@ public sealed class PluginManifestTests
         manifest.Version.Should().Be($"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}");
     }
 
-    /// <summary>The entry point names a public type of the plugin assembly that implements the panel
-    /// contract.</summary>
+    /// <summary>
+    /// The entry point names a public type of the plugin assembly that implements the panel
+    /// contract.
+    /// </summary>
     [Fact]
     public void Manifest_EntryPointIsAPanelPluginInThePluginAssembly()
     {
@@ -77,8 +79,10 @@ public sealed class PluginManifestTests
         manifest.Capabilities.Should().Equal(PluginCapabilities.ProvisioningPanel);
     }
 
-    /// <summary>The server modules are well formed and include the module id the host sends Plesk servers
-    /// under.</summary>
+    /// <summary>
+    /// The server modules are well formed and include the module id the host sends Plesk servers
+    /// under.
+    /// </summary>
     [Fact]
     public void Manifest_ServesTheWellFormedPleskServerModule()
     {
@@ -130,8 +134,10 @@ public sealed class PluginManifestTests
         root.Name.LocalName.Should().Be("svg");
         root.Name.NamespaceName.Should().Be("http://www.w3.org/2000/svg");
 
-        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate",
-            "set" };
+        var forbidden = new[]
+        {
+            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
+        };
         foreach (var element in root.DescendantsAndSelf())
         {
             forbidden.Should().NotContain(element.Name.LocalName);

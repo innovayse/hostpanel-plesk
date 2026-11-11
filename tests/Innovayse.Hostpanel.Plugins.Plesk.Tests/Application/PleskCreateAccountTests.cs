@@ -13,8 +13,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 /// </summary>
 public sealed class PleskCreateAccountTests
 {
-    /// <summary>A fresh create adds the customer, then the subscription on the package's plan, all to the XML API path
-    /// on the transport.</summary>
+    /// <summary>
+    /// A fresh create adds the customer, then the subscription on the package's plan, all to the XML API path
+    /// on the transport.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_AddsTheCustomerThenTheSubscription()
@@ -71,8 +73,10 @@ public sealed class PleskCreateAccountTests
         harness.Handler.Requests[2].Body.Should().Contain("<ip_address>10.0.0.6</ip_address>");
     }
 
-    /// <summary>A node that lists no address cannot host the subscription: the create is refused before any customer is
-    /// made.</summary>
+    /// <summary>
+    /// A node that lists no address cannot host the subscription: the create is refused before any customer is
+    /// made.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_IsRefused_WhenPleskListsNoAddress()
@@ -86,8 +90,10 @@ public sealed class PleskCreateAccountTests
         harness.Handler.Requests.Should().ContainSingle();
     }
 
-    /// <summary>A retry that meets a complete account reports it with its subscription's domain, for the host to adopt
-    /// or refuse.</summary>
+    /// <summary>
+    /// A retry that meets a complete account reports it with its subscription's domain, for the host to adopt
+    /// or refuse.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_ReportsAlreadyApplied_WhenTheAccountIsAlreadyComplete()
@@ -186,8 +192,10 @@ public sealed class PleskCreateAccountTests
         result.Reason.Should().Be(PanelRefusalReason.Other);
     }
 
-    /// <summary>A plan lookup that cannot be read after a refusal is not read as a missing plan: the reason stays
-    /// Other.</summary>
+    /// <summary>
+    /// A plan lookup that cannot be read after a refusal is not read as a missing plan: the reason stays
+    /// Other.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_ReportsOther_WhenThePlanLookupIsUnknown()
@@ -201,8 +209,10 @@ public sealed class PleskCreateAccountTests
         result.Reason.Should().Be(PanelRefusalReason.Other);
     }
 
-    /// <summary>A subscription lookup that cannot be read after a refusal never deletes the customer: it might own the
-    /// subscription.</summary>
+    /// <summary>
+    /// A subscription lookup that cannot be read after a refusal never deletes the customer: it might own the
+    /// subscription.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_NeverDeletesTheCustomer_WhenTheSubscriptionLookupIsUnknown()
@@ -216,8 +226,10 @@ public sealed class PleskCreateAccountTests
         harness.Handler.Requests.Should().NotContain(r => r.Body.Contains("<del>"));
     }
 
-    /// <summary>An address lookup Plesk refuses is unknown, not "no address": the create throws and nothing is
-    /// made.</summary>
+    /// <summary>
+    /// An address lookup Plesk refuses is unknown, not "no address": the create throws and nothing is
+    /// made.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_Throws_WhenTheAddressLookupIsUnknown()
@@ -230,8 +242,10 @@ public sealed class PleskCreateAccountTests
         harness.Handler.Requests.Should().ContainSingle();
     }
 
-    /// <summary>A customer lookup Plesk refuses after the customer could not be added is unknown: the create
-    /// throws.</summary>
+    /// <summary>
+    /// A customer lookup Plesk refuses after the customer could not be added is unknown: the create
+    /// throws.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_Throws_WhenTheExistingCustomerCannotBeRead()
@@ -243,8 +257,10 @@ public sealed class PleskCreateAccountTests
         await act.Should().ThrowAsync<PleskApiException>();
     }
 
-    /// <summary>A subscription lookup Plesk refuses for an existing customer is unknown: the create throws, never
-    /// reports "no domain".</summary>
+    /// <summary>
+    /// A subscription lookup Plesk refuses for an existing customer is unknown: the create throws, never
+    /// reports "no domain".
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_Throws_WhenTheExistingCustomersSubscriptionCannotBeRead()
@@ -257,8 +273,10 @@ public sealed class PleskCreateAccountTests
         await act.Should().ThrowAsync<PleskApiException>();
     }
 
-    /// <summary>Sends a create whose values cannot all be sent, and asserts it is refused with a reason and without a
-    /// request.</summary>
+    /// <summary>
+    /// Sends a create whose values cannot all be sent, and asserts it is refused with a reason and without a
+    /// request.
+    /// </summary>
     /// <param name="context">The create.</param>
     /// <param name="reason">The reason expected.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
@@ -282,8 +300,10 @@ public sealed class PleskCreateAccountTests
             PanelRefusalReason.UsernameInvalid);
     }
 
-    /// <summary>A lone surrogate in the user name, which the packet writer cannot encode, never reaches the
-    /// packet.</summary>
+    /// <summary>
+    /// A lone surrogate in the user name, which the packet writer cannot encode, never reaches the
+    /// packet.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_RefusesTheUserName_WhenItHoldsALoneSurrogate()
@@ -319,8 +339,10 @@ public sealed class PleskCreateAccountTests
             PanelRefusalReason.PackageUnknown);
     }
 
-    /// <summary>A key with a control character cannot be a header value: the server counts as not configured, so the
-    /// create is refused unsent.</summary>
+    /// <summary>
+    /// A key with a control character cannot be a header value: the server counts as not configured, so the
+    /// create is refused unsent.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Create_IsRefusedAsOther_WhenTheKeyHoldsAControlCharacter()

@@ -17,12 +17,16 @@ public sealed partial class PluginListingTests
     /// <summary>The largest screenshot the marketplace accepts, in bytes (2 MiB).</summary>
     private const int MaxImageBytes = 2 * 1024 * 1024;
 
-    /// <summary>The width every image of the listing has, in pixels: the cover and each screenshot are drawn at this
-    /// size.</summary>
+    /// <summary>
+    /// The width every image of the listing has, in pixels: the cover and each screenshot are drawn at this
+    /// size.
+    /// </summary>
     private const int ExpectedWidth = 1600;
 
-    /// <summary>The height every image of the listing has, in pixels: the cover and each screenshot are drawn at this
-    /// size.</summary>
+    /// <summary>
+    /// The height every image of the listing has, in pixels: the cover and each screenshot are drawn at this
+    /// size.
+    /// </summary>
     private const int ExpectedHeight = 1000;
 
     /// <summary>The cover file name.</summary>
@@ -33,8 +37,10 @@ public sealed partial class PluginListingTests
     [GeneratedRegex("^[a-z0-9-]{2,30}$", RegexOptions.CultureInvariant)]
     private static partial Regex TagPattern();
 
-    /// <summary>Finds the repository root: the nearest folder above the test output that holds a solution
-    /// file.</summary>
+    /// <summary>
+    /// Finds the repository root: the nearest folder above the test output that holds a solution
+    /// file.
+    /// </summary>
     /// <returns>The repository root folder.</returns>
     private static string RepositoryRoot()
     {
@@ -63,12 +69,14 @@ public sealed partial class PluginListingTests
 
     /// <summary>Reads the pixel size of a WebP image from its header.</summary>
     /// <param name="bytes">The file content.</param>
-    /// <returns>The width and height, or <see langword="null"/> when the content is not a lossy or lossless WebP
-    /// image.</returns>
+    /// <returns>
+    /// The width and height, or <see langword="null"/> when the content is not a lossy or lossless WebP image.
+    /// </returns>
     private static (int Width, int Height)? ReadWebpSize(byte[] bytes)
     {
-        if (bytes.Length < 30 || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF" || Encoding.ASCII.GetString(bytes, 8,
-            4) != "WEBP")
+        if (bytes.Length < 30
+            || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF"
+            || Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
         {
             return null;
         }
@@ -106,8 +114,10 @@ public sealed partial class PluginListingTests
             "a tag is 2 to 30 lowercase letters, digits or hyphens");
     }
 
-    /// <summary>The cover is a real WebP image of the listing's size and inside the marketplace limits, in the folder
-    /// that ships in the package.</summary>
+    /// <summary>
+    /// The cover is a real WebP image of the listing's size and inside the marketplace limits, in the folder
+    /// that ships in the package.
+    /// </summary>
     [Fact]
     public void Cover_IsARealWebpImageWithinTheMarketplaceLimits()
     {
@@ -119,8 +129,10 @@ public sealed partial class PluginListingTests
         size.Should().Be((ExpectedWidth, ExpectedHeight), "the cover must be a WebP image of exactly this size");
     }
 
-    /// <summary>Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most
-    /// ten, and each has its editable SVG source in the design folder.</summary>
+    /// <summary>
+    /// Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most
+    /// ten, and each has its editable SVG source in the design folder.
+    /// </summary>
     [Fact]
     public void Screenshots_AreWithinTheMarketplaceLimitsAndHaveSources()
     {
@@ -140,8 +152,10 @@ public sealed partial class PluginListingTests
         }
     }
 
-    /// <summary>The editable source of the cover stays in the repository, so the picture can be changed without
-    /// redrawing it.</summary>
+    /// <summary>
+    /// The editable source of the cover stays in the repository, so the picture can be changed without
+    /// redrawing it.
+    /// </summary>
     [Fact]
     public void Cover_HasItsSvgSource()
     {

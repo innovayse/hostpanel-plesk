@@ -19,8 +19,10 @@ public sealed class ReleaseMetadataTests
     private const int MaxNotesLength = 10000;
 
     /// <summary>The permission names a manifest may declare.</summary>
-    private static readonly string[] KnownPermissions = ["process", "rawSockets", "reflectionEmit", "nativeInterop",
-        "fileSystem"];
+    private static readonly string[] KnownPermissions =
+    [
+        "process", "rawSockets", "reflectionEmit", "nativeInterop", "fileSystem",
+    ];
 
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
@@ -28,8 +30,10 @@ public sealed class ReleaseMetadataTests
     /// <summary>The heading of a released version in the changelog, <c>## [x.y.z]</c>, followed by anything.</summary>
     private static readonly Regex VersionHeading = new(@"^## \[(\d+\.\d+\.\d+)\]", RegexOptions.CultureInvariant);
 
-    /// <summary>Finds the repository root: the nearest folder above the test output that holds a solution
-    /// file.</summary>
+    /// <summary>
+    /// Finds the repository root: the nearest folder above the test output that holds a solution
+    /// file.
+    /// </summary>
     /// <returns>The repository root folder.</returns>
     private static string RepositoryRoot()
     {
@@ -80,8 +84,10 @@ public sealed class ReleaseMetadataTests
         Assert.Equal(expected, Text(manifest, "license"));
     }
 
-    /// <summary>The host range starts at a strict version, and an upper bound, when there is one, is a strict version
-    /// that is not below it.</summary>
+    /// <summary>
+    /// The host range starts at a strict version, and an upper bound, when there is one, is a strict version
+    /// that is not below it.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
     {
@@ -99,8 +105,10 @@ public sealed class ReleaseMetadataTests
         }
     }
 
-    /// <summary>The manifest states its permissions: the list is present and holds only names the marketplace
-    /// knows.</summary>
+    /// <summary>
+    /// The manifest states its permissions: the list is present and holds only names the marketplace
+    /// knows.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresItsPermissions()
     {
@@ -132,8 +140,10 @@ public sealed class ReleaseMetadataTests
             "supportUrl must be an https address or a mailto address.");
     }
 
-    /// <summary>The changelog has a section for the version being released, long enough for the marketplace to accept
-    /// it as release notes.</summary>
+    /// <summary>
+    /// The changelog has a section for the version being released, long enough for the marketplace to accept
+    /// it as release notes.
+    /// </summary>
     [Fact]
     public void Changelog_HasReleaseNotesForTheVersion()
     {

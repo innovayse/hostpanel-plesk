@@ -15,8 +15,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 /// </summary>
 public sealed class PluginContractTests
 {
-    /// <summary>The plugin can be built from what a host offers a plugin constructor, the way the host builds
-    /// it.</summary>
+    /// <summary>
+    /// The plugin can be built from what a host offers a plugin constructor, the way the host builds
+    /// it.
+    /// </summary>
     [Fact]
     public void Plugin_IsActivatedFromConfigurationLoggerAndTransport()
     {
@@ -45,8 +47,10 @@ public sealed class PluginContractTests
         harness.Transport.ClientsCreated.Should().Be(1);
     }
 
-    /// <summary>The plugin assembly compiles against SDK 3 and names no host assembly or HTTP library of its
-    /// own.</summary>
+    /// <summary>
+    /// The plugin assembly compiles against SDK 3 and names no host assembly or HTTP library of its
+    /// own.
+    /// </summary>
     [Fact]
     public void PluginAssembly_ReferencesTheSdkAndNoHostAssembly()
     {

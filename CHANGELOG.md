@@ -15,9 +15,9 @@ moved onto the SDK's panel contract.
 - `IProvisioningPanelPlugin` on Hostpanel.Sdk 3.5.0: create, suspend, unsuspend, terminate, change package, change password, single sign-on and connection test. Usage and listing answer `NotSupported`.
 - The plugin icon and the marketplace images use the official Plesk logo from plesk.com/brand, unaltered, with the clear space its guidelines ask for.
 - Marketplace listing: a cover and two screenshots (the servers list and the server settings form) with their editable sources in `design/`, generic example data only.
-- Every request goes through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
+- Every request goes through the host's `IPanelTransport`, so the host's address guard, connection and header timeouts and no retry rule apply. The plugin adds its own deadline for the reply body, because it reads the headers first and the host's client timeout then no longer covers the body.
 - Outcomes instead of exceptions: a refusal Plesk gives is a `PanelOperationOutcome` with a `PanelRefusalReason`; the plugin throws only when it does not know what happened, for example when Plesk cannot be reached.
-- A reply is read as a stream and refused once it passes 16 MiB, whether or not its length is announced.
+- A reply is read as a stream and refused once it passes 1 MiB, whether or not its length is announced, and a body that does not arrive within a minute of its headers is cut off and reported as a server that did not answer. A caller's cancellation stays a cancellation.
 - Values the XML API cannot carry (control characters, lone surrogates and non-characters in a user name, domain, password or package) are refused before anything is sent, a refused domain is reported as `DomainInvalid`, and the single sign-on address refuses the same ranges the host never dials (link-local, multicast, reserved, broadcast and cloud metadata addresses).
 
 ### Changed

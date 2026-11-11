@@ -28,8 +28,10 @@ public sealed class PleskPacketEscapingTests
         return new PanelAccountContext(PleskHarness.Server(), new PanelService(7, reference));
     }
 
-    /// <summary>A create writes the user name, the domain and the plan as data in the customer and subscription
-    /// packets.</summary>
+    /// <summary>
+    /// A create writes the user name, the domain and the plan as data in the customer and subscription
+    /// packets.
+    /// </summary>
     /// <param name="value">A value with XML markup characters in it, from <see cref="MarkupValues"/>.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
@@ -66,8 +68,10 @@ public sealed class PleskPacketEscapingTests
         XElement.Parse(harness.Handler.Requests.Single().Body).Descendants("login").Single().Value.Should().Be(value);
     }
 
-    /// <summary>A package change writes the plan name and the login as data in the plan filter and the
-    /// switch.</summary>
+    /// <summary>
+    /// A package change writes the plan name and the login as data in the plan filter and the
+    /// switch.
+    /// </summary>
     /// <param name="value">A value with XML markup characters in it, from <see cref="MarkupValues"/>.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]

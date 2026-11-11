@@ -3,8 +3,10 @@ using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 
-/// <summary>Turns the server the host sends with every call into the address and key this plugin talks to Plesk
-/// with.</summary>
+/// <summary>
+/// Turns the server the host sends with every call into the address and key this plugin talks to Plesk
+/// with.
+/// </summary>
 public static class PleskConnections
 {
     /// <summary>The port Plesk answers both its XML API and its panel on when the server has none saved.</summary>

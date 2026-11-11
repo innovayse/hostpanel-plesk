@@ -30,8 +30,10 @@ public sealed class PleskSingleSignOnTests
         return new PanelSsoContext(account.Server, account.Service, callerIp);
     }
 
-    /// <summary>Single sign-on opens a session bound to the caller's address (base64, as Plesk wants it) and returns
-    /// the panel's session entry link.</summary>
+    /// <summary>
+    /// Single sign-on opens a session bound to the caller's address (base64, as Plesk wants it) and returns
+    /// the panel's session entry link.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Link_OpensASessionForTheCallersAddress()
@@ -48,8 +50,10 @@ public sealed class PleskSingleSignOnTests
             .And.Contain($"<user_ip>{Convert.ToBase64String("203.0.113.50"u8.ToArray())}</user_ip>");
     }
 
-    /// <summary>An IPv4 caller seen through a dual-stack listener (<c>::ffff:a.b.c.d</c>) is bound as the IPv4 address
-    /// Plesk will see.</summary>
+    /// <summary>
+    /// An IPv4 caller seen through a dual-stack listener (<c>::ffff:a.b.c.d</c>) is bound as the IPv4 address
+    /// Plesk will see.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Link_BindsAnIpv4MappedAddressAsIpv4()

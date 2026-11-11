@@ -4,8 +4,10 @@ using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 
-/// <summary>Builds the plugin the way the host does, over a stand-in Plesk server, and holds the values the tests
-/// send.</summary>
+/// <summary>
+/// Builds the plugin the way the host does, over a stand-in Plesk server, and holds the values the tests
+/// send.
+/// </summary>
 public sealed class PleskHarness
 {
     /// <summary>The key the scripted tests give the server; it cannot work anywhere.</summary>

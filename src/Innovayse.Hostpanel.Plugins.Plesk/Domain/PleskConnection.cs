@@ -10,8 +10,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 /// <param name="ApiKey">The secret API key sent in the <c>KEY</c> header; never logged.</param>
 public sealed record PleskConnection(string BaseUrl, string ApiKey)
 {
-    /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals the
-    /// key.</summary>
+    /// <summary>
+    /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals the
+    /// key.
+    /// </summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)

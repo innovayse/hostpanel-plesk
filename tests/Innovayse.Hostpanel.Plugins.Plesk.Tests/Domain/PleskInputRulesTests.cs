@@ -36,8 +36,10 @@ public sealed class PleskInputRulesTests
         values.Should().OnlyContain(value => !PleskInputRules.IsSendable(value));
     }
 
-    /// <summary>Ordinary text, markup characters, non-ASCII letters and a well formed surrogate pair can be
-    /// sent.</summary>
+    /// <summary>
+    /// Ordinary text, markup characters, non-ASCII letters and a well formed surrogate pair can be
+    /// sent.
+    /// </summary>
     /// <param name="value">The value.</param>
     [Theory]
     [InlineData("")]
