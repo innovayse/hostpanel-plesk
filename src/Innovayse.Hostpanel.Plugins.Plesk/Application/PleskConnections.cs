@@ -15,13 +15,14 @@ public static class PleskConnections
     /// <summary>Builds the connection for a server.</summary>
     /// <param name="server">The server, with the credentials the host stores for it; the Plesk API key is its access hash.</param>
     /// <returns>
-    /// The connection, or null when the server has no API key, or its host name or port cannot make an address. Nothing is
+    /// The connection, or null when the server has no API key, a control character in the key, or a host name or port that cannot make an address. Nothing is
     /// sent to a server that has no usable address.
     /// </returns>
     public static PleskConnection? From(PanelServerConnection server)
     {
         ArgumentNullException.ThrowIfNull(server);
-        if (string.IsNullOrWhiteSpace(server.AccessHash) || string.IsNullOrWhiteSpace(server.Hostname))
+        if (string.IsNullOrWhiteSpace(server.AccessHash) || string.IsNullOrWhiteSpace(server.Hostname)
+            || PleskInputRules.HasControlCharacter(server.AccessHash))
         {
             return null;
         }

@@ -163,7 +163,7 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<bool> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription, CancellationToken ct)
+    public async Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(subscription);
         var operation = new XElement(
@@ -184,7 +184,8 @@ internal sealed class PleskApiClient : IPleskApi
                         Property("ftp_password", subscription.Password),
                         new XElement("ip_address", subscription.IpAddress))),
                 new XElement("plan-name", subscription.PlanName)));
-        return (await SendAsync(connection, operation, ct)).IsSuccess;
+        var reply = await SendAsync(connection, operation, ct);
+        return new PleskCommandResult(reply.IsSuccess, reply.ErrorCode);
     }
 
     /// <inheritdoc/>
@@ -336,13 +337,7 @@ internal sealed class PleskApiClient : IPleskApi
     {
         ArgumentNullException.ThrowIfNull(connection);
         var name = OperationName(operation);
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{connection.BaseUrl.TrimEnd('/')}{AgentPath}")
-        {
-            Content = new StringContent(PleskPacket.Build(operation), Encoding.UTF8, XmlMediaType),
-        };
-        request.Headers.Add(KeyHeader, connection.ApiKey);
-
-        var (status, body) = await ExchangeAsync(request, name, ct);
+        var (status, body) = await ExchangeAsync(connection, operation, name, ct);
         if (status is < 200 or > 299)
         {
             _logger.LogWarning("Plesk {Operation} answered HTTP {StatusCode}.", name, status);
@@ -364,16 +359,30 @@ internal sealed class PleskApiClient : IPleskApi
         return reply;
     }
 
-    /// <summary>Sends a request on a client from the host's transport and reads the status and the body.</summary>
-    /// <param name="request">The request.</param>
-    /// <param name="operation">The operation's name, for the log line.</param>
+    /// <summary>Builds the request and sends it on a client from the host's transport, then reads the status and the body.</summary>
+    /// <param name="connection">The server to send it to.</param>
+    /// <param name="operation">The operation.</param>
+    /// <param name="name">The operation's name, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The HTTP status, and the body when the status is a success.</returns>
-    /// <exception cref="PleskApiException">The request got no answer.</exception>
-    private async Task<(int Status, string Body)> ExchangeAsync(HttpRequestMessage request, string operation, CancellationToken ct)
+    /// <exception cref="PleskApiException">The request could not be built or got no answer.</exception>
+    /// <remarks>
+    /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse control
+    /// characters first) never escapes as a format error: the request simply does not leave. The key travels in a custom
+    /// header, which an automatic redirect would carry to the new address. The plugin cannot turn redirects off on a client
+    /// it does not build, so the host must create the clients of this transport without them; a 3xx answer that does reach
+    /// the plugin is an error status here and is never followed.
+    /// </remarks>
+    private async Task<(int Status, string Body)> ExchangeAsync(PleskConnection connection, XElement operation, string name, CancellationToken ct)
     {
         try
         {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{connection.BaseUrl.TrimEnd('/')}{AgentPath}")
+            {
+                Content = new StringContent(PleskPacket.Build(operation), Encoding.UTF8, XmlMediaType),
+            };
+            request.Headers.Add(KeyHeader, connection.ApiKey);
+
             // The host owns the connection pool behind the client, so it is used for this one operation and not disposed.
             var http = _transport.CreateClient();
             using var response = await http.SendAsync(request, ct);
@@ -383,7 +392,7 @@ internal sealed class PleskApiClient : IPleskApi
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // The exception type only: its text could name the address, which the host's guard may have refused.
-            _logger.LogWarning("Plesk {Operation} could not be sent ({ErrorType}).", operation, ex.GetType().Name);
+            _logger.LogWarning("Plesk {Operation} could not be sent ({ErrorType}).", name, ex.GetType().Name);
             throw PleskApiException.Unreachable();
         }
     }

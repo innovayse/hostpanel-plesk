@@ -52,6 +52,8 @@ public sealed class PleskConnectionsTests
     [Theory]
     [InlineData("plesk.example.com", null, null)]
     [InlineData("plesk.example.com", null, " ")]
+    [InlineData("plesk.example.com", null, "bad\nkey")]
+    [InlineData("plesk.example.com", null, "bad\0key")]
     [InlineData("", null, "test-key")]
     [InlineData(" ", null, "test-key")]
     [InlineData("plesk.example.com/evil", null, "test-key")]

@@ -251,6 +251,91 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
     }
 
+    /// <summary>A plan lookup Plesk refuses is unknown, not "no such plan": the change throws and no switch is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ChangePackage_Throws_WhenThePlanLookupIsUnknown()
+    {
+        var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
+        var account = PleskHarness.Account();
+
+        var act = () => harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
+
+        await act.Should().ThrowAsync<PleskApiException>();
+        harness.Handler.Requests.Should().ContainSingle();
+    }
+
+    /// <summary>A package name the XML API cannot carry is an unknown package, refused unsent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ChangePackage_IsRefusedWithoutARequest_WhenThePackageHoldsAControlCharacter()
+    {
+        var harness = PleskHarness.Scripted();
+        var account = PleskHarness.Account();
+
+        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Plan\n")), CancellationToken.None);
+
+        result.Reason.Should().Be(PanelRefusalReason.PackageUnknown);
+        harness.Handler.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A password the XML API cannot carry is rejected, unsent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ChangePassword_IsRejectedWithoutARequest_WhenThePasswordHoldsAControlCharacter()
+    {
+        var harness = PleskHarness.Scripted();
+        var account = PleskHarness.Account();
+
+        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server, account.Service, "pa\0ss"), CancellationToken.None);
+
+        result.Reason.Should().Be(PanelRefusalReason.PasswordRejected);
+        harness.Handler.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A reference with a control character is not one this plugin returned: the host's call is wrong, and nothing is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Operation_Throws_WhenTheReferenceHoldsAControlCharacter()
+    {
+        var harness = PleskHarness.Scripted();
+        var context = new PanelAccountContext(PleskHarness.Server(), new PanelService(7, "bad\nuser"));
+
+        var act = () => harness.Plugin.UnsuspendAccountAsync(context, CancellationToken.None);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        harness.Handler.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by its own rules; only the connection test names it.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Suspend_Throws_WhenPleskRefusesTheKey()
+    {
+        var script = new ScriptedPleskHandler();
+        script.Enqueue(System.Net.HttpStatusCode.Unauthorized, string.Empty);
+        var harness = new PleskHarness(script);
+
+        var act = () => harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<PleskApiException>()).Which.IsAuthenticationRefusal.Should().BeTrue();
+    }
+
+    /// <summary>A redirect is an error status: the plugin never follows it, so the key goes nowhere else.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Suspend_Throws_WhenPleskAnswersWithARedirect()
+    {
+        var script = new ScriptedPleskHandler();
+        script.Enqueue(System.Net.HttpStatusCode.Redirect, string.Empty);
+        var harness = new PleskHarness(script);
+
+        var act = () => harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<PleskApiException>()).Which.HttpStatus.Should().Be(302);
+        harness.Handler.Requests.Should().ContainSingle();
+    }
+
     /// <summary>Plesk is not asked for usage figures: the plugin says so, and sends nothing.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

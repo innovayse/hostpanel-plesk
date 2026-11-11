@@ -49,6 +49,15 @@ public sealed class PleskPacketTests
         reply.ErrorCode.Should().Be(11003);
     }
 
+    /// <summary>A reply that carries a DTD is refused, so an entity is never expanded or fetched.</summary>
+    [Fact]
+    public void Parse_IsNull_ForABodyWithADtd()
+    {
+        const string body = "<!DOCTYPE packet [<!ENTITY x \"y\">]><packet><customer><get><result><status>ok</status></result></get></customer></packet>";
+
+        PleskPacket.Parse(body).Should().BeNull();
+    }
+
     /// <summary>Bodies that are not a Plesk reply are not a reply at all, never a refusal with a code.</summary>
     /// <param name="body">The body.</param>
     [Theory]

@@ -30,6 +30,20 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// <para>
 /// <b>Unknown is not refused.</b> When Plesk cannot be reached, or its answer leaves the state of the account open, the
 /// operation throws <see cref="PleskApiException"/> and the host retries it. Only a refusal Plesk positively gave is an outcome.
+/// A key Plesk refuses is such an answer too: the call throws like any unfinished call and only the connection test names
+/// it (<see cref="PanelConnectionOutcome.AuthenticationFailed"/>). The host retries a call with a wrong key and then gives up
+/// by its own rules, which is the right place to decide it; the plugin invents no outcome for it.
+/// </para>
+/// <para>
+/// <b>Refusal reasons.</b> Input the XML API cannot carry (a control character in a user name, domain, password or package)
+/// is refused before anything is sent, as <see cref="PanelRefusalReason.UsernameInvalid"/>,
+/// <see cref="PanelRefusalReason.DomainInvalid"/>, <see cref="PanelRefusalReason.PasswordRejected"/> or
+/// <see cref="PanelRefusalReason.PackageUnknown"/>. A refused subscription is <see cref="PanelRefusalReason.DomainInvalid"/>
+/// when Plesk answers <see cref="PleskErrorCodes.NameRefused"/> and <see cref="PanelRefusalReason.PackageUnknown"/> when it
+/// positively holds no such plan. Every other refusal stays <see cref="PanelRefusalReason.Other"/>, because the plugin has
+/// no live Plesk server to verify more codes against: a customer or system user password Plesk refuses, a customer it
+/// refuses to create or change, no shared address on the node, and a single sign-on address the browser cannot be bound to
+/// (the SDK has no reason for it).
 /// </para>
 /// </remarks>
 public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
@@ -43,9 +57,6 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <summary>The Plesk XML API port.</summary>
     private readonly IPleskApi _api;
 
-    /// <summary>Records each operation by service id or account reference, never by domain or panel text.</summary>
-    private readonly ILogger<PleskProvisioningProvider> _logger;
-
     /// <summary>Initializes the plugin; called by the plugin activator via ActivatorUtilities.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings; Plesk has none of its own.</param>
     /// <param name="logger">Records each operation by service id or account reference, never by domain or panel text.</param>
@@ -53,8 +64,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     public PleskProvisioningProvider(IConfiguration configuration, ILogger<PleskProvisioningProvider> logger, IPanelTransport transport)
         : base(PluginId, configuration, logger)
     {
-        _logger = logger;
-        _api = new PleskApiClient(transport, logger);
+        _api = new PleskApiClient(transport, Logger);
     }
 
     /// <summary>Creates the customer and its subscription for a service.</summary>
@@ -85,6 +95,26 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             return PanelCreateResult.Refused(PanelRefusalReason.AccessDenied);
         }
 
+        if (PleskInputRules.HasControlCharacter(context.Username))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
+        }
+
+        if (PleskInputRules.HasControlCharacter(context.DomainName))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.DomainInvalid);
+        }
+
+        if (PleskInputRules.HasControlCharacter(context.Password))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.PasswordRejected);
+        }
+
+        if (PleskInputRules.HasControlCharacter(context.Package.Name))
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
+        }
+
         var serviceId = context.Service.ServiceId;
         var ip = await _api.FindHostingIpAsync(connection, context.Server.IpAddress, ct);
         if (ip.Outcome is PleskLookupOutcome.Unknown)
@@ -94,7 +124,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
         if (ip.Value is not { } address)
         {
-            _logger.LogWarning("Plesk provisioning for service {ServiceId} found no shared IP address.", serviceId);
+            Logger.LogWarning("Plesk provisioning for service {ServiceId} found no shared IP address.", serviceId);
             return PanelCreateResult.Refused(PanelRefusalReason.Other);
         }
 
@@ -105,16 +135,17 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
         var subscription = new PleskNewSubscription(
             context.Username, context.DomainName, address, context.Package.Name, context.Username, context.Password);
-        if (await _api.AddSubscriptionAsync(connection, subscription, ct))
+        var added = await _api.AddSubscriptionAsync(connection, subscription, ct);
+        if (added.IsSuccess)
         {
-            _logger.LogInformation("Plesk account created for service {ServiceId}.", serviceId);
+            Logger.LogInformation("Plesk account created for service {ServiceId}.", serviceId);
             return PanelCreateResult.Created(context.Username, connection.BaseUrl);
         }
 
         var lookup = await _api.FindSubscriptionAsync(connection, context.Username, ct);
         if (lookup.Value is { } made)
         {
-            _logger.LogInformation("Plesk subscription for service {ServiceId} was made despite the refusal.", serviceId);
+            Logger.LogInformation("Plesk subscription for service {ServiceId} was made despite the refusal.", serviceId);
             return PanelCreateResult.AlreadyExists(context.Username, made.Domain, connection.BaseUrl);
         }
 
@@ -126,11 +157,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         // A refused order (a prohibited domain, an unknown plan) leaves nothing behind on the panel and holds no licence slot.
         if (!await _api.DeleteCustomerAsync(connection, context.Username, ct))
         {
-            _logger.LogWarning("Plesk customer of service {ServiceId} could not be removed after its subscription was refused.", serviceId);
+            Logger.LogWarning("Plesk customer of service {ServiceId} could not be removed after its subscription was refused.", serviceId);
         }
 
-        _logger.LogWarning("Plesk refused to create the subscription for service {ServiceId}.", serviceId);
-        return PanelCreateResult.Refused(await ExplainRefusedOrderAsync(connection, context.Package, ct));
+        Logger.LogWarning("Plesk refused to create the subscription for service {ServiceId}.", serviceId);
+        return PanelCreateResult.Refused(await ExplainRefusedOrderAsync(connection, context.Package, added.ErrorCode, ct));
     }
 
     /// <summary>Suspends the service's customer, and with it the subscription.</summary>
@@ -172,14 +203,14 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         var login = AccountOf(context.Service);
         if (await _api.DeleteCustomerAsync(connection, login, ct))
         {
-            _logger.LogInformation("Plesk account {User} terminated.", login);
+            Logger.LogInformation("Plesk account {User} terminated.", login);
             return PanelActionResult.Done();
         }
 
         // The wanted state, no account, may already be reached: only a positive "not found" says so.
         if (await FindCustomerAsync(connection, login, ct) is null)
         {
-            _logger.LogInformation("Plesk account {User} was already removed.", login);
+            Logger.LogInformation("Plesk account {User} was already removed.", login);
             return PanelActionResult.AlreadyDone();
         }
 
@@ -198,6 +229,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
         }
 
+        if (PleskInputRules.HasControlCharacter(context.Package.Name))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
+        }
+
         var plan = await _api.FindPlanGuidAsync(connection, context.Package.Name, ct);
         if (plan.Outcome is PleskLookupOutcome.Unknown)
         {
@@ -212,7 +248,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         var login = AccountOf(context.Service);
         if (await _api.SwitchSubscriptionPlanAsync(connection, login, guid, ct))
         {
-            _logger.LogInformation("Plesk package changed for {User}.", login);
+            Logger.LogInformation("Plesk package changed for {User}.", login);
             return PanelActionResult.Done();
         }
 
@@ -235,6 +271,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
         }
 
+        if (PleskInputRules.HasControlCharacter(context.NewPassword))
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.PasswordRejected);
+        }
+
         var login = AccountOf(context.Service);
         if (!await _api.SetCustomerPasswordAsync(connection, login, context.NewPassword, ct))
         {
@@ -243,11 +284,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
         if (!await _api.SetSystemUserPasswordAsync(connection, login, context.NewPassword, ct))
         {
-            _logger.LogWarning("Plesk refused the system user password change for {User}.", login);
+            Logger.LogWarning("Plesk refused the system user password change for {User}.", login);
             return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        _logger.LogInformation("Plesk password changed for {User}.", login);
+        Logger.LogInformation("Plesk password changed for {User}.", login);
         return PanelActionResult.Done();
     }
 
@@ -278,13 +319,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
                 // Loopback or unspecified is never a browser: the trusted-proxy step did not resolve the visitor, and a
                 // session bound to it could not be opened. The SDK has no refusal reason for it, so it is Other; an account
                 // Plesk does not hold is still NotFound, whatever the address.
-                _logger.LogWarning("Plesk SSO for {User} refused: the caller's address is unknown, loopback or unspecified; check the trusted proxies.", login);
+                Logger.LogWarning("Plesk SSO for {User} refused: the caller's address is unknown, loopback or unspecified; check the trusted proxies.", login);
                 return await FindCustomerAsync(connection, login, ct) is null
                     ? PanelSsoResult.NotFound()
                     : PanelSsoResult.Refused(PanelRefusalReason.Other);
             case PleskBrowserAddressClass.Private:
                 // Legitimate on a private network, but also what a proxy that was not trusted looks like.
-                _logger.LogWarning("Plesk SSO for {User} binds the session to a private address; if the link fails, check the trusted proxies.", login);
+                Logger.LogWarning("Plesk SSO for {User} binds the session to a private address; if the link fails, check the trusted proxies.", login);
                 break;
         }
 
@@ -296,7 +337,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
                 : PanelSsoResult.Refused(PanelRefusalReason.Other);
         }
 
-        _logger.LogInformation("Plesk session opened for {User}.", login);
+        Logger.LogInformation("Plesk session opened for {User}.", login);
         return PanelSsoResult.Issued($"{connection.BaseUrl}{SessionEntryPath}{Uri.EscapeDataString(sessionId)}");
     }
 
@@ -335,7 +376,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         catch (PleskApiException ex)
         {
             // The exception type and status only: the connection test is the one place an unreachable panel is an answer.
-            _logger.LogWarning("Plesk connection test failed for server {ServerId} ({ErrorType}).", context.Server.ServerId, ex.GetType().Name);
+            Logger.LogWarning("Plesk connection test failed for server {ServerId} ({ErrorType}).", context.Server.ServerId, ex.GetType().Name);
             return PanelConnectionTestResult.Failed(ex.IsAuthenticationRefusal ? PanelConnectionOutcome.AuthenticationFailed : PanelConnectionOutcome.Unreachable);
         }
     }
@@ -353,10 +394,13 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <summary>Reads the customer login of a service: the provisioning reference the create returned.</summary>
     /// <param name="service">The service and its account.</param>
     /// <returns>The customer's login.</returns>
-    /// <exception cref="ArgumentException">The service has no provisioning reference, which only a create may lack.</exception>
+    /// <exception cref="ArgumentException">The service has no provisioning reference, which only a create may lack, or it is not one this plugin returned.</exception>
     private static string AccountOf(PanelService service)
     {
-        return service.ProvisioningRef ?? throw new ArgumentException("An operation on an account needs its provisioning reference.", nameof(service));
+        var login = service.ProvisioningRef ?? throw new ArgumentException("An operation on an account needs its provisioning reference.", nameof(service));
+        return PleskInputRules.HasControlCharacter(login)
+            ? throw new ArgumentException("The provisioning reference is not one this plugin returned.", nameof(service))
+            : login;
     }
 
     /// <summary>Reports a customer that already holds the username, without touching it.</summary>
@@ -368,7 +412,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     {
         if (await FindCustomerAsync(connection, context.Username, ct) is null)
         {
-            _logger.LogWarning("Plesk refused to create the customer for service {ServiceId}.", context.Service.ServiceId);
+            Logger.LogWarning("Plesk refused to create the customer for service {ServiceId}.", context.Service.ServiceId);
             return PanelCreateResult.Refused(PanelRefusalReason.Other);
         }
 
@@ -378,17 +422,23 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             throw PleskApiException.Undecided();
         }
 
-        _logger.LogInformation("Plesk customer for service {ServiceId} already exists.", context.Service.ServiceId);
+        Logger.LogInformation("Plesk customer for service {ServiceId} already exists.", context.Service.ServiceId);
         return PanelCreateResult.AlreadyExists(context.Username, subscription.Value?.Domain, connection.BaseUrl);
     }
 
     /// <summary>Works out why Plesk refused a subscription, in the host's terms.</summary>
     /// <param name="connection">The server.</param>
     /// <param name="package">The package the subscription was ordered on.</param>
+    /// <param name="errorCode">The error code Plesk refused the subscription with.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>PackageUnknown when Plesk positively holds no such plan; otherwise Other.</returns>
-    private async Task<PanelRefusalReason> ExplainRefusedOrderAsync(PleskConnection connection, PanelPackage package, CancellationToken ct)
+    /// <returns>DomainInvalid for the code Plesk gives a refused domain; PackageUnknown when Plesk positively holds no such plan; otherwise Other.</returns>
+    private async Task<PanelRefusalReason> ExplainRefusedOrderAsync(PleskConnection connection, PanelPackage package, int? errorCode, CancellationToken ct)
     {
+        if (errorCode == PleskErrorCodes.NameRefused)
+        {
+            return PanelRefusalReason.DomainInvalid;
+        }
+
         var plan = await _api.FindPlanGuidAsync(connection, package.Name, ct);
         return plan.Outcome is PleskLookupOutcome.NotFound ? PanelRefusalReason.PackageUnknown : PanelRefusalReason.Other;
     }
@@ -403,7 +453,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     {
         if (await _api.SetCustomerSuspendedAsync(connection, login, suspended, ct))
         {
-            _logger.LogInformation("Plesk account {User} suspended: {Suspended}.", login, suspended);
+            Logger.LogInformation("Plesk account {User} suspended: {Suspended}.", login, suspended);
             return PanelActionResult.Done();
         }
 
@@ -415,7 +465,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
         if (customer.IsSuspended == suspended)
         {
-            _logger.LogInformation("Plesk account {User} was already suspended: {Suspended}.", login, suspended);
+            Logger.LogInformation("Plesk account {User} was already suspended: {Suspended}.", login, suspended);
             return PanelActionResult.AlreadyDone();
         }
 

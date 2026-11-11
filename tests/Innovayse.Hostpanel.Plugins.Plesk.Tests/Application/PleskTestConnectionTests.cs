@@ -55,6 +55,19 @@ public sealed class PleskTestConnectionTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
+    /// <summary>A key with a control character cannot be sent: the server counts as not configured, and nothing is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task NotConfigured_WhenTheKeyHoldsAControlCharacter()
+    {
+        var harness = PleskHarness.Scripted();
+
+        var result = await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(PleskHarness.Server(key: "bad\nkey")), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.NotConfigured);
+        harness.Handler.Requests.Should().BeEmpty();
+    }
+
     /// <summary>A key Plesk refuses, in a packet or at the HTTP level, is an authentication failure.</summary>
     /// <param name="status">The HTTP status of the reply.</param>
     /// <param name="body">The reply body.</param>

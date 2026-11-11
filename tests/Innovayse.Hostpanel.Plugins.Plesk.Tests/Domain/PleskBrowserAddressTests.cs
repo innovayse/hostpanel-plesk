@@ -21,17 +21,16 @@ public sealed class PleskBrowserAddressTests
         address.Text.Should().Be(text);
     }
 
-    /// <summary>A private, link-local, shared or unique-local address is private: legitimate, but possibly an untrusted proxy.</summary>
+    /// <summary>A private, shared or unique-local address is private: legitimate, but possibly an untrusted proxy.</summary>
     /// <param name="text">The address.</param>
     [Theory]
     [InlineData("10.1.2.3")]
     [InlineData("172.16.0.1")]
     [InlineData("172.31.255.255")]
     [InlineData("192.168.1.20")]
-    [InlineData("169.254.10.10")]
     [InlineData("100.64.0.1")]
     [InlineData("fd00::1")]
-    [InlineData("fe80::1")]
+    [InlineData("fec0::1")]
     public void Parse_ReadsAPrivateAddressAsPrivate(string text)
     {
         PleskBrowserAddress.Parse(text).Class.Should().Be(PleskBrowserAddressClass.Private);
@@ -47,7 +46,17 @@ public sealed class PleskBrowserAddressTests
         address.Class.Should().Be(PleskBrowserAddressClass.Public);
     }
 
-    /// <summary>Nothing, white space, text, loopback and the unspecified address are never a browser.</summary>
+    /// <summary>An IPv6 zone id names an interface of the host, not of the browser, so it is dropped.</summary>
+    [Fact]
+    public void Parse_DropsAnIpv6ZoneId()
+    {
+        var address = PleskBrowserAddress.Parse("2001:db8::1%2");
+
+        address.Text.Should().Be("2001:db8::1");
+        address.Class.Should().Be(PleskBrowserAddressClass.Public);
+    }
+
+    /// <summary>Nothing, white space, text, loopback, the unspecified address, broadcast, "this network", link-local, multicast, reserved and cloud metadata addresses are never a browser.</summary>
     /// <param name="text">The address.</param>
     [Theory]
     [InlineData(null)]
@@ -59,6 +68,18 @@ public sealed class PleskBrowserAddressTests
     [InlineData("0.0.0.0")]
     [InlineData("::")]
     [InlineData("::ffff:127.0.0.1")]
+    [InlineData("255.255.255.255")]
+    [InlineData("0.1.2.3")]
+    [InlineData("169.254.169.254")]
+    [InlineData("169.254.10.10")]
+    [InlineData("224.0.0.1")]
+    [InlineData("239.255.255.250")]
+    [InlineData("240.0.0.1")]
+    [InlineData("ff02::1")]
+    [InlineData("fe80::1")]
+    [InlineData("fe80::1%2")]
+    [InlineData("fd00:ec2::254")]
+    [InlineData("100.100.100.200")]
     public void Parse_ReadsALoopbackUnspecifiedOrMissingAddressAsUnusable(string? text)
     {
         var address = PleskBrowserAddress.Parse(text);

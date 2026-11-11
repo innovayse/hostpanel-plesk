@@ -2,11 +2,13 @@ name: Release
 
 # Builds, tests, packs and signs the plugin when a version tag (vX.Y.Z) is pushed.
 #
-# Two jobs, so the private key is never near code that builds the plugin:
+# Four jobs, so the private key is never near code that builds the plugin:
 #
+#   plan     looks for an existing release of the tag. It has no secrets at all.
 #   package  builds, tests and stages the plugin folder. It has no secrets at all.
 #   sign     runs in the protected "release" environment, which holds the signing key and waits for a required
 #            reviewer. It signs the staged folder, zips it and publishes the release.
+#   publish  uploads the signed zip of the release to the plugin marketplace, in the same environment.
 #
 # Setup the repository owner does once (nothing here creates it):
 #   - Environment "release": required reviewers, and a deployment rule that allows only tags matching v*.

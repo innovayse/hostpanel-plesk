@@ -25,7 +25,7 @@ public sealed class LayerDependencyTests
     /// <summary>The plugin entry point named in <c>plugin.json</c>; the one Application type that composes Infrastructure.</summary>
     private static readonly Type EntryPoint = typeof(PleskProvisioningProvider);
 
-    /// <summary>Domain holds the pure gateway rules and references neither Application nor Infrastructure.</summary>
+    /// <summary>Domain holds the pure panel rules and references neither Application nor Infrastructure.</summary>
     [Fact]
     public void Domain_ReferencesNeitherApplicationNorInfrastructure()
     {

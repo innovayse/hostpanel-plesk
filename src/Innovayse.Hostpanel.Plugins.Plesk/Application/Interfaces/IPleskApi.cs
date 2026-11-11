@@ -68,8 +68,8 @@ public interface IPleskApi
     /// <param name="connection">The server to create it on.</param>
     /// <param name="subscription">What the subscription is made of.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><see langword="true"/> when Plesk accepted it.</returns>
-    Task<bool> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription, CancellationToken ct);
+    /// <returns>Whether Plesk accepted it and, when it did not, its error code, which the plugin turns into a refusal reason.</returns>
+    Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription, CancellationToken ct);
 
     /// <summary>Looks up a service plan's guid by its name.</summary>
     /// <param name="connection">The server to ask.</param>

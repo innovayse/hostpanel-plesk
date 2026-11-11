@@ -15,6 +15,14 @@ public static class PleskReplies
     public const string ProhibitedDomain =
         """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><add><result><status>error</status><errcode>1007</errcode><errtext>Incorrect name example.com.</errtext></result></add></webspace></packet>""";
 
+    /// <summary>A webspace refusal with the code Plesk gives a plan it does not hold.</summary>
+    public const string SubscriptionPlanRefused =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><add><result><status>error</status><errcode>1013</errcode><errtext>Service plan Nope does not exist.</errtext></result></add></webspace></packet>""";
+
+    /// <summary>A webspace refusal with a code the plugin does not explain.</summary>
+    public const string SubscriptionOtherRefused =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><add><result><status>error</status><errcode>2204</errcode><errtext>Something about example.com.</errtext></result></add></webspace></packet>""";
+
     /// <summary>A webspace add that succeeded.</summary>
     public const string SubscriptionOk =
         """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><add><result><status>ok</status><id>1</id></result></add></webspace></packet>""";
