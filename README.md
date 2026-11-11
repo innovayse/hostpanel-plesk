@@ -86,6 +86,10 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 One-time repository setup: the `release` environment (restricted to `v*` tags, with a reviewer), the secrets `PLUGIN_SIGNING_KEY`, `PLUGIN_SIGNING_KEY_ID` and `HOSTPANEL_PLUGINS_API_KEY`, and the variables `HOSTPANEL_SIGNER_REF` and `HOSTPANEL_PLUGINS_API_URL`. The plugin id `plesk` must be reserved under the official publisher first. The private key is never committed.
 
+## Brand assets
+
+The Plesk logo in `assets/icon.svg` and in the marketplace images is the official negative logo published at https://www.plesk.com/brand/ (the brand guidelines and the logo download), with its shapes and colours unaltered and the clear space the guidelines ask for kept around it. The Plesk name and logo belong to their owner. They are used here only to identify the integration, and they do not mean Plesk endorses this plugin. The plugin is released under the licence below, which does not cover the logo.
+
 ## Licence
 
 GNU Affero General Public License v3.0 or later, the same as Hostpanel, because the code comes from it. Copyright Innovayse, portions copyright the Hostpanel contributors. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

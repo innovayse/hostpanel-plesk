@@ -13,6 +13,7 @@ moved onto the SDK's panel contract.
 ### Added
 
 - `IProvisioningPanelPlugin` on Hostpanel.Sdk 3.5.0: create, suspend, unsuspend, terminate, change package, change password, single sign-on and connection test. Usage and listing answer `NotSupported`.
+- The plugin icon and the marketplace images use the official Plesk logo from plesk.com/brand, unaltered, with the clear space its guidelines ask for.
 - Marketplace listing: a cover and two screenshots (the servers list and the server settings form) with their editable sources in `design/`, generic example data only.
 - Every request goes through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
 - Outcomes instead of exceptions: a refusal Plesk gives is a `PanelOperationOutcome` with a `PanelRefusalReason`; the plugin throws only when it does not know what happened, for example when Plesk cannot be reached.
