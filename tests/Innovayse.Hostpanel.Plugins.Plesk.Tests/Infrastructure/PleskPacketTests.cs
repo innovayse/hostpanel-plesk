@@ -20,7 +20,8 @@ public sealed class PleskPacketTests
     public void Parse_ReadsTheResultStatus_NotTheAccountStatus()
     {
         var reply = PleskPacket.Parse(
-            "<packet><customer><get><result><status>error</status><errcode>1013</errcode><data><gen_info><status>0</status></gen_info></data></result></get></customer></packet>");
+            "<packet><customer><get><result><status>error</status><errcode>1013</errcode><data><gen_info>" +
+                "<status>0</status></gen_info></data></result></get></customer></packet>");
 
         reply.Should().NotBeNull();
         reply!.IsSuccess.Should().BeFalse();
@@ -31,18 +32,21 @@ public sealed class PleskPacketTests
     [Fact]
     public void Parse_ReturnsTheResult_OnSuccess()
     {
-        var reply = PleskPacket.Parse("<packet><customer><add><result><status>ok</status><id>2</id></result></add></customer></packet>");
+        var reply = PleskPacket.Parse("<packet><customer><add><result><status>ok</status><id>2</id></result></add>" +
+            "</customer></packet>");
 
         reply.Should().NotBeNull();
         reply!.IsSuccess.Should().BeTrue();
         reply.Result!.Element("id")!.Value.Should().Be("2");
     }
 
-    /// <summary>A refusal raised before the operation is read (wrong key, plain HTTP) is read from <c>system</c>.</summary>
+    /// <summary>A refusal raised before the operation is read (wrong key, plain HTTP) is read from
+    /// <c>system</c>.</summary>
     [Fact]
     public void Parse_ReadsASystemLevelRefusal()
     {
-        var reply = PleskPacket.Parse("<packet><system><status>error</status><errcode>11003</errcode><errtext>key is not found</errtext></system></packet>");
+        var reply = PleskPacket.Parse("<packet><system><status>error</status><errcode>11003</errcode>" +
+            "<errtext>key is not found</errtext></system></packet>");
 
         reply.Should().NotBeNull();
         reply!.IsSuccess.Should().BeFalse();
@@ -53,7 +57,8 @@ public sealed class PleskPacketTests
     [Fact]
     public void Parse_IsNull_ForABodyWithADtd()
     {
-        const string body = "<!DOCTYPE packet [<!ENTITY x \"y\">]><packet><customer><get><result><status>ok</status></result></get></customer></packet>";
+        const string body = "<!DOCTYPE packet [<!ENTITY x \"y\">]><packet><customer><get><result><status>ok</status>" +
+            "</result></get></customer></packet>";
 
         PleskPacket.Parse(body).Should().BeNull();
     }

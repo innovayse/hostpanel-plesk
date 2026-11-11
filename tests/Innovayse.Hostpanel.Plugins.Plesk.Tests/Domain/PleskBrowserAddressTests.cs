@@ -2,7 +2,8 @@ using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 
-/// <summary>Tests for <see cref="PleskBrowserAddress"/>: how the browser's address is read the way Plesk will see it.</summary>
+/// <summary>Tests for <see cref="PleskBrowserAddress"/>: how the browser's address is read the way Plesk will see
+/// it.</summary>
 public sealed class PleskBrowserAddressTests
 {
     /// <summary>A routable address is public and kept as it is.</summary>
@@ -20,7 +21,8 @@ public sealed class PleskBrowserAddressTests
         PleskBrowserAddress.Parse(text).Should().Be(new PleskBrowserAddress(text, false));
     }
 
-    /// <summary>A private, shared or unique-local address is private: legitimate, but possibly an untrusted proxy.</summary>
+    /// <summary>A private, shared or unique-local address is private: legitimate, but possibly an untrusted
+    /// proxy.</summary>
     /// <param name="text">The address.</param>
     [Theory]
     [InlineData("10.1.2.3")]

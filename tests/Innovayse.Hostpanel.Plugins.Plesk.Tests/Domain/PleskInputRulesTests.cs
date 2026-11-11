@@ -15,16 +15,16 @@ public sealed class PleskInputRulesTests
     [InlineData("a\u0001b")]
     [InlineData("a\u007Fb")]
     [InlineData("a\u0085b")]
-    [InlineData("a￾b")]
-    [InlineData("a￿b")]
+    [InlineData("a\uFFFEb")]
+    [InlineData("a\uFFFFb")]
     public void IsSendable_IsFalse_ForAControlCharacterOrANonCharacter(string value)
     {
         PleskInputRules.IsSendable(value).Should().BeFalse();
     }
 
     /// <summary>
-    /// A surrogate with no partner makes a value unsendable: the packet writer cannot encode it. The values are built at run
-    /// time and checked in one test, because a lone surrogate cannot be a test case's display name.
+    /// A surrogate with no partner makes a value unsendable: the packet writer cannot encode it. The values are built
+    /// at run time and checked in one test, because a lone surrogate cannot be a test case's display name.
     /// </summary>
     [Fact]
     public void IsSendable_IsFalse_ForALoneSurrogate()
@@ -36,7 +36,8 @@ public sealed class PleskInputRulesTests
         values.Should().OnlyContain(value => !PleskInputRules.IsSendable(value));
     }
 
-    /// <summary>Ordinary text, markup characters, non-ASCII letters and a well formed surrogate pair can be sent.</summary>
+    /// <summary>Ordinary text, markup characters, non-ASCII letters and a well formed surrogate pair can be
+    /// sent.</summary>
     /// <param name="value">The value.</param>
     [Theory]
     [InlineData("")]

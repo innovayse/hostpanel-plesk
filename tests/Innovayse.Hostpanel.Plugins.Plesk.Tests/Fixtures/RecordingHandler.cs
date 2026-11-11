@@ -18,11 +18,13 @@ public abstract class RecordingHandler : HttpMessageHandler
     protected abstract HttpResponseMessage Reply(string body);
 
     /// <inheritdoc/>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         request.Headers.TryGetValues("KEY", out var keys);
-        _requests.Add(new RecordedRequest(request.Method, request.RequestUri!.PathAndQuery, request.RequestUri.Authority, body, keys?.SingleOrDefault()));
+        _requests.Add(new RecordedRequest(request.Method, request.RequestUri!.PathAndQuery,
+            request.RequestUri.Authority, body, keys?.SingleOrDefault()));
         return Reply(body);
     }
 }

@@ -17,7 +17,8 @@ public sealed record PleskNewSubscription(
     string SystemUser,
     string Password)
 {
-    /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals the password.</summary>
+    /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals the
+    /// password.</summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)

@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 
 /// <summary>
-/// A logger that records every formatted message and exception text it receives, without asserting on them itself. Tests
-/// use it to prove the panel's text, a domain or a credential never reaches the log, whichever call writes it.
+/// A logger that records every formatted message and exception text it receives, without asserting on them itself.
+/// Tests use it to prove the panel's text, a domain or a credential never reaches the log, whichever call writes it.
 /// </summary>
 /// <typeparam name="T">The category the plugin asks the logger for.</typeparam>
 public sealed class CapturingLogger<T> : ILogger<T>
@@ -26,7 +26,8 @@ public sealed class CapturingLogger<T> : ILogger<T>
     }
 
     /// <inheritdoc/>
-    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState,
+        Exception?, string> formatter)
     {
         Messages.Add(formatter(state, exception));
         if (exception is not null)

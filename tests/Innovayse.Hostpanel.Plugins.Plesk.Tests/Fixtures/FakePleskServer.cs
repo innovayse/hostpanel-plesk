@@ -48,7 +48,8 @@ public sealed class FakePleskServer : RecordingHandler
         var request = XElement.Parse(body);
         if (!string.Equals(Requests[^1].Key, ValidKey, StringComparison.Ordinal))
         {
-            return Xml("<packet><system><status>error</status><errcode>11003</errcode><errtext>key is not found</errtext></system></packet>");
+            return Xml("<packet><system><status>error</status><errcode>11003</errcode>" +
+                "<errtext>key is not found</errtext></system></packet>");
         }
 
         var operation = request.Elements().Single();
@@ -62,15 +63,18 @@ public sealed class FakePleskServer : RecordingHandler
     private string Handle(string area, XElement verb)
     {
         var key = area + "." + verb.Name.LocalName;
-        var login = verb.Element("filter")?.Element("login")?.Value ?? verb.Element("filter")?.Element("owner-login")?.Value;
+        var filter = verb.Element("filter");
+        var login = filter?.Element("login")?.Value ?? filter?.Element("owner-login")?.Value;
         switch (key)
         {
             case "ip.get":
                 return PleskReplies.IpList;
             case "server.get":
-                return PleskReplies.ServerStat.Replace("<clients>42</clients>", $"<clients>{_customers.Count}</clients>");
+                return PleskReplies.ServerStat.Replace("<clients>42</clients>",
+                    $"<clients>{_customers.Count}</clients>");
             case "service-plan.get":
-                return verb.Element("filter")?.Element("name")?.Value == PlanName ? PleskReplies.PlanFound : PleskReplies.NoSuchPlan;
+                return verb.Element("filter")?.Element("name")?.Value == PlanName ? PleskReplies.PlanFound
+                    : PleskReplies.NoSuchPlan;
             case "customer.add":
                 return AddCustomer(verb.Element("gen_info")!.Element("login")!.Value);
             case "customer.get":
@@ -88,7 +92,8 @@ public sealed class FakePleskServer : RecordingHandler
                 return _subscriptions.ContainsKey(login!) ? PleskReplies.SubscriptionOk : PleskReplies.NoSuchCustomer;
             case "server.create_session":
                 return _customers.ContainsKey(verb.Element("login")!.Value)
-                    ? "<packet><server><create_session><result><status>ok</status><id>fake-session</id></result></create_session></server></packet>"
+                    ? "<packet><server><create_session><result><status>ok</status><id>fake-session</id></result>" +
+                        "</create_session></server></packet>"
                     : PleskReplies.NoSuchCustomer;
             default:
                 throw new InvalidOperationException("The fake Plesk server does not know " + key);
@@ -180,7 +185,8 @@ public sealed class FakePleskServer : RecordingHandler
     {
         if (!_customers.ContainsKey(owner))
         {
-            return "<packet><webspace><get><result><status>error</status><errcode>1015</errcode><errtext>owner not found</errtext></result></get></webspace></packet>";
+            return "<packet><webspace><get><result><status>error</status><errcode>1015</errcode>" +
+                "<errtext>owner not found</errtext></result></get></webspace></packet>";
         }
 
         return _subscriptions.TryGetValue(owner, out var domain)

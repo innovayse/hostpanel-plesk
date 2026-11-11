@@ -5,7 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 /// <summary>The answer to "does this object exist, and what is it".</summary>
 /// <typeparam name="T">The object's details.</typeparam>
 /// <param name="Outcome">Whether the object was found, is known to be absent, or is not known.</param>
-/// <param name="Value">The details when <paramref name="Outcome"/> is <see cref="PleskLookupOutcome.Found"/>; otherwise null.</param>
+/// <param name="Value">The details when <paramref name="Outcome"/> is <see cref="PleskLookupOutcome.Found"/>; otherwise
+/// null.</param>
 public sealed record PleskLookup<T>(PleskLookupOutcome Outcome, T? Value)
     where T : class
 {

@@ -7,8 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 
 /// <summary>
 /// Tests for suspend, unsuspend, terminate, change package, change password, usage and listing of
-/// <see cref="Innovayse.Hostpanel.Plugins.Plesk.Application.PleskProvisioningProvider"/> against a scripted Plesk server:
-/// the packets it sends and how each refusal is told apart from an account that is already as asked or gone.
+/// <see cref="Innovayse.Hostpanel.Plugins.Plesk.Application.PleskProvisioningProvider"/> against a scripted Plesk
+/// server: the packets it sends and how each refusal is told apart from an account that is already as asked or gone.
 /// </summary>
 public sealed class PleskAccountOperationTests
 {
@@ -38,7 +38,8 @@ public sealed class PleskAccountOperationTests
         var result = await harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
-        harness.Handler.Requests.Should().ContainSingle().Which.Body.Should().Contain("<customer><set>").And.Contain("<status>16</status>");
+        harness.Handler.Requests.Should().ContainSingle().Which.Body.Should().Contain("<customer><set>")
+            .And.Contain("<status>16</status>");
     }
 
     /// <summary>A refused suspend of a customer that is already disabled is a success that changed nothing.</summary>
@@ -78,7 +79,8 @@ public sealed class PleskAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>A refused suspend whose lookup cannot be read throws: the state is unknown, so the host retries.</summary>
+    /// <summary>A refused suspend whose lookup cannot be read throws: the state is unknown, so the host
+    /// retries.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Suspend_Throws_WhenTheStateCannotBeRead()
@@ -128,7 +130,8 @@ public sealed class PleskAccountOperationTests
         harness.Handler.Requests.Should().ContainSingle().Which.Body.Should().Contain("<customer><del>");
     }
 
-    /// <summary>A refused terminate of a customer Plesk positively reports gone is already applied, never not found.</summary>
+    /// <summary>A refused terminate of a customer Plesk positively reports gone is already applied, never not
+    /// found.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Terminate_IsAlreadyApplied_WhenTheCustomerIsAlreadyGone()
@@ -172,14 +175,17 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.PlanFound, PleskReplies.SubscriptionOk);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
+        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
+            account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         harness.Handler.Requests[0].Body.Should().Contain("<name>Unlimited</name>");
-        harness.Handler.Requests[1].Body.Should().Contain("<switch-subscription>").And.Contain("<plan-guid>plan-guid-4</plan-guid>");
+        harness.Handler.Requests[1].Body.Should().Contain("<switch-subscription>")
+            .And.Contain("<plan-guid>plan-guid-4</plan-guid>");
     }
 
-    /// <summary>Changing to a plan the server does not have is refused as an unknown package before any switch is sent.</summary>
+    /// <summary>Changing to a plan the server does not have is refused as an unknown package before any switch is
+    /// sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePackage_IsRefusedAsPackageUnknown_WhenThePlanDoesNotExist()
@@ -187,7 +193,8 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.NoSuchPlan);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Nope")), CancellationToken.None);
+        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
+            account.Service, new PanelPackage("Nope")), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
         result.Reason.Should().Be(PanelRefusalReason.PackageUnknown);
@@ -199,15 +206,18 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task ChangePackage_IsNotFound_WhenTheCustomerIsGone()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.PlanFound, PleskReplies.NoSuchCustomer, PleskReplies.NoSuchCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.PlanFound, PleskReplies.NoSuchCustomer,
+            PleskReplies.NoSuchCustomer);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
+        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
+            account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>Changing the password changes it for the panel customer and for the subscription's system user.</summary>
+    /// <summary>Changing the password changes it for the panel customer and for the subscription's system
+    /// user.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePassword_ChangesThePanelAndTheSystemUser()
@@ -215,11 +225,13 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.CustomerOk, PleskReplies.SubscriptionOk);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server, account.Service, "N3w&pass"), CancellationToken.None);
+        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
+            account.Service, "N3w&pass"), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         harness.Handler.Requests.Should().HaveCount(2);
-        harness.Handler.Requests[0].Body.Should().Contain("<customer><set>").And.Contain("<passwd>N3w&amp;pass</passwd>");
+        harness.Handler.Requests[0].Body.Should().Contain("<customer><set>")
+            .And.Contain("<passwd>N3w&amp;pass</passwd>");
         harness.Handler.Requests[1].Body.Should().Contain("<webspace><set>")
             .And.Contain("<owner-login>testuser</owner-login>")
             .And.Contain("<name>ftp_password</name><value>N3w&amp;pass</value>");
@@ -233,12 +245,14 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.NoSuchCustomer, PleskReplies.NoSuchCustomer);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server, account.Service, "N3w&pass"), CancellationToken.None);
+        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
+            account.Service, "N3w&pass"), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
 
-    /// <summary>A system user password Plesk refuses is a refusal, since the two passwords must not drift apart.</summary>
+    /// <summary>A system user password Plesk refuses is a refusal, since the two passwords must not drift
+    /// apart.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePassword_IsRefused_WhenThePleskRefusesTheSystemUser()
@@ -246,12 +260,14 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.CustomerOk, PleskReplies.WrongKey);
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server, account.Service, "N3w&pass"), CancellationToken.None);
+        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
+            account.Service, "N3w&pass"), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
     }
 
-    /// <summary>A plan lookup Plesk refuses is unknown, not "no such plan": the change throws and no switch is sent.</summary>
+    /// <summary>A plan lookup Plesk refuses is unknown, not "no such plan": the change throws and no switch is
+    /// sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ChangePackage_Throws_WhenThePlanLookupIsUnknown()
@@ -259,7 +275,8 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
         var account = PleskHarness.Account();
 
-        var act = () => harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
+        var act = () => harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
+            account.Service, new PanelPackage("Unlimited")), CancellationToken.None);
 
         await act.Should().ThrowAsync<PleskApiException>();
         harness.Handler.Requests.Should().ContainSingle();
@@ -273,7 +290,8 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted();
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server, account.Service, new PanelPackage("Plan\n")), CancellationToken.None);
+        var result = await harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
+            account.Service, new PanelPackage("Plan\n")), CancellationToken.None);
 
         result.Reason.Should().Be(PanelRefusalReason.PackageUnknown);
         harness.Handler.Requests.Should().BeEmpty();
@@ -287,13 +305,15 @@ public sealed class PleskAccountOperationTests
         var harness = PleskHarness.Scripted();
         var account = PleskHarness.Account();
 
-        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server, account.Service, "pa\0ss"), CancellationToken.None);
+        var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
+            account.Service, "pa\0ss"), CancellationToken.None);
 
         result.Reason.Should().Be(PanelRefusalReason.PasswordRejected);
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A reference with a control character is not one this plugin returned: the host's call is wrong, and nothing is sent.</summary>
+    /// <summary>A reference with a control character is not one this plugin returned: the host's call is wrong, and
+    /// nothing is sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Operation_Throws_WhenTheReferenceHoldsAControlCharacter()
@@ -307,7 +327,8 @@ public sealed class PleskAccountOperationTests
         harness.Handler.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by its own rules; only the connection test names it.</summary>
+    /// <summary>A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by
+    /// its own rules; only the connection test names it.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task Suspend_Throws_WhenPleskRefusesTheKey()
@@ -356,7 +377,8 @@ public sealed class PleskAccountOperationTests
     {
         var harness = PleskHarness.Scripted();
 
-        var result = await harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(PleskHarness.Server(), null), CancellationToken.None);
+        var result = await harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(PleskHarness.Server(), null),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotSupported);
         harness.Handler.Requests.Should().BeEmpty();

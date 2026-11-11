@@ -6,7 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 /// <summary>Tests for the small Domain types: what their printed form hides, and what a lookup says.</summary>
 public sealed class PleskRecordsTests
 {
-    /// <summary>The printed form of a connection never shows the key, which would otherwise reach a log or an exception message.</summary>
+    /// <summary>The printed form of a connection never shows the key, which would otherwise reach a log or an exception
+    /// message.</summary>
     [Fact]
     public void Connection_PrintsWithoutTheKey()
     {
@@ -19,7 +20,8 @@ public sealed class PleskRecordsTests
     [Fact]
     public void NewSubscription_PrintsWithoutThePassword()
     {
-        var text = new PleskNewSubscription("owner", "example.com", "10.0.0.5", "Plan", "owner", "super-secret-pass").ToString();
+        var text = new PleskNewSubscription("owner", "example.com", "10.0.0.5", "Plan", "owner", "super-secret-pass")
+            .ToString();
 
         text.Should().Contain("owner").And.Contain("Plan").And.NotContain("super-secret-pass");
     }
@@ -38,7 +40,8 @@ public sealed class PleskRecordsTests
         PleskLookup<string>.Unknown.Value.Should().BeNull();
     }
 
-    /// <summary>Only an authentication status counts as a refused key; the exception carries a fixed sentence.</summary>
+    /// <summary>Only an authentication status counts as a refused key; the exception carries a fixed
+    /// sentence.</summary>
     [Fact]
     public void ApiException_KnowsAnAuthenticationRefusal()
     {

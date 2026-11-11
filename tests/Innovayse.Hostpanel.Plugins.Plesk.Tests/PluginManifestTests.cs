@@ -53,7 +53,8 @@ public sealed class PluginManifestTests
         manifest.Version.Should().Be($"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}");
     }
 
-    /// <summary>The entry point names a public type of the plugin assembly that implements the panel contract.</summary>
+    /// <summary>The entry point names a public type of the plugin assembly that implements the panel
+    /// contract.</summary>
     [Fact]
     public void Manifest_EntryPointIsAPanelPluginInThePluginAssembly()
     {
@@ -76,7 +77,8 @@ public sealed class PluginManifestTests
         manifest.Capabilities.Should().Equal(PluginCapabilities.ProvisioningPanel);
     }
 
-    /// <summary>The server modules are well formed and include the module id the host sends Plesk servers under.</summary>
+    /// <summary>The server modules are well formed and include the module id the host sends Plesk servers
+    /// under.</summary>
     [Fact]
     public void Manifest_ServesTheWellFormedPleskServerModule()
     {
@@ -107,13 +109,14 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and is a
-    /// plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
+    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "plugin.json")));
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         icon.Should().Be("assets/icon.svg");
@@ -127,21 +130,24 @@ public sealed class PluginManifestTests
         root.Name.LocalName.Should().Be("svg");
         root.Name.NamespaceName.Should().Be("http://www.w3.org/2000/svg");
 
-        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set" };
+        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate",
+            "set" };
         foreach (var element in root.DescendantsAndSelf())
         {
             forbidden.Should().NotContain(element.Name.LocalName);
 
             foreach (var attribute in element.Attributes())
             {
-                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should().BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
+                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should()
+                    .BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
 
                 if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
                 {
                     attribute.Value.Should().StartWith("#");
                 }
 
-                if (attribute.Name.LocalName != "xmlns" && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
+                if (attribute.Name.LocalName != "xmlns"
+                    && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
                 {
                     attribute.Value.ToLowerInvariant().Should().NotContain("javascript:");
                     attribute.Value.ToLowerInvariant().Should().NotContain("http:");

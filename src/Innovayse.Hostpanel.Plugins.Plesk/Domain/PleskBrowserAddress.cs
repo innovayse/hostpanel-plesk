@@ -4,12 +4,14 @@ using System.Net.Sockets;
 namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 /// <summary>
-/// The address of the browser that will open a single sign-on link, read the way Plesk will see it. Plesk binds a session
-/// to this address and refuses it from any other, so a link issued without a usable address could not work. The ranges are
-/// the ones the host never dials either: an address in them is never a browser, so <see cref="Parse"/> answers nothing for it.
+/// The address of the browser that will open a single sign-on link, read the way Plesk will see it. Plesk binds a
+/// session to this address and refuses it from any other, so a link issued without a usable address could not work. The
+/// ranges are the ones the host never dials either: an address in them is never a browser, so <see cref="Parse"/>
+/// answers nothing for it.
 /// </summary>
 /// <param name="Text">The normalised address, never empty.</param>
-/// <param name="IsPrivate">Whether the address is on a private network: legitimate there, but also what a proxy that was not trusted looks like.</param>
+/// <param name="IsPrivate">Whether the address is on a private network: legitimate there, but also what a proxy that
+/// was not trusted looks like.</param>
 public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
 {
     /// <summary>The first octet of "this network", 0.0.0.0/8.</summary>
@@ -33,7 +35,8 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
     /// <summary>The second octet of the private block 192.168.0.0/16.</summary>
     private const byte Rfc1918Block192SecondOctet = 168;
 
-    /// <summary>The first octet of the link-local block 169.254.0.0/16, which holds the cloud metadata address.</summary>
+    /// <summary>The first octet of the link-local block 169.254.0.0/16, which holds the cloud metadata
+    /// address.</summary>
     private const byte LinkLocalFirstOctet = 169;
 
     /// <summary>The second octet of the link-local block 169.254.0.0/16.</summary>
@@ -71,10 +74,11 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
     /// <summary>Reads an address the way Plesk will see the browser's connection.</summary>
     /// <param name="text">The address as the host reports it; null or white space when unknown.</param>
     /// <returns>
-    /// The normalised address, or null when no browser can have it. An IPv4 browser behind a dual-stack listener arrives as
-    /// <c>::ffff:a.b.c.d</c>, which Plesk would never see, so it is read as IPv4, and an IPv6 zone id is dropped because it
-    /// names an interface of the host, not of the browser. Null is answered for anything that is not an address, loopback,
-    /// unspecified, broadcast, link-local, multicast or reserved, and for a cloud metadata address.
+    /// The normalised address, or null when no browser can have it. An IPv4 browser behind a dual-stack listener
+    /// arrives as <c>::ffff:a.b.c.d</c>, which Plesk would never see, so it is read as IPv4, and an IPv6 zone id is
+    /// dropped because it names an interface of the host, not of the browser. Null is answered for anything that is not
+    /// an address, loopback, unspecified, broadcast, link-local, multicast or reserved, and for a cloud metadata
+    /// address.
     /// </returns>
     public static PleskBrowserAddress? Parse(string? text)
     {
@@ -99,19 +103,19 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
             return null;
         }
 
-        var isPrivate = address.AddressFamily == AddressFamily.InterNetworkV6 ? IsPrivateV6(address) : IsPrivateV4(address);
+        var isPrivate = address.AddressFamily == AddressFamily.InterNetworkV6 ? IsPrivateV6(address)
+            : IsPrivateV4(address);
         return new PleskBrowserAddress(address.ToString(), isPrivate);
     }
 
-    /// <summary>Tells whether no browser can have an address: loopback, unspecified, broadcast, link-local, multicast, reserved or cloud metadata.</summary>
+    /// <summary>Tells whether no browser can have an address: loopback, unspecified, broadcast, link-local, multicast,
+    /// reserved or cloud metadata.</summary>
     /// <param name="address">The address, without a zone id and not IPv4-mapped.</param>
     /// <returns><see langword="true"/> when the address is in one of those ranges.</returns>
     private static bool IsNeverABrowser(IPAddress address)
     {
         if (IPAddress.IsLoopback(address)
-            || address.Equals(IPAddress.Any)
             || address.Equals(IPAddress.IPv6Any)
-            || address.Equals(IPAddress.Broadcast)
             || MetadataEndpoints.Contains(address))
         {
             return true;
@@ -130,7 +134,8 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
 
     /// <summary>Tells whether an IPv6 address is on a private network.</summary>
     /// <param name="address">The address.</param>
-    /// <returns><see langword="true"/> for a unique-local (<c>fc00::/7</c>) or the deprecated site-local address.</returns>
+    /// <returns><see langword="true"/> for a unique-local (<c>fc00::/7</c>) or the deprecated site-local
+    /// address.</returns>
     private static bool IsPrivateV6(IPAddress address)
     {
         var first = address.GetAddressBytes()[0];
@@ -144,8 +149,10 @@ public sealed record PleskBrowserAddress(string Text, bool IsPrivate)
     {
         var bytes = address.GetAddressBytes();
         return bytes[0] == Rfc1918Block10FirstOctet
-            || (bytes[0] == Rfc1918Block172FirstOctet && bytes[1] is >= Rfc1918Block172SecondOctetMin and <= Rfc1918Block172SecondOctetMax)
+            || (bytes[0] == Rfc1918Block172FirstOctet
+                && bytes[1] is >= Rfc1918Block172SecondOctetMin and <= Rfc1918Block172SecondOctetMax)
             || (bytes[0] == Rfc1918Block192FirstOctet && bytes[1] == Rfc1918Block192SecondOctet)
-            || (bytes[0] == SharedAddressFirstOctet && bytes[1] is >= SharedAddressSecondOctetMin and <= SharedAddressSecondOctetMax);
+            || (bytes[0] == SharedAddressFirstOctet
+                && bytes[1] is >= SharedAddressSecondOctetMin and <= SharedAddressSecondOctetMax);
     }
 }

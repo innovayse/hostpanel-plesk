@@ -15,9 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Infrastructure;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A write answers whether Plesk accepted it and a read answers a <see cref="PleskLookup{T}"/>, so the plugin decides what
-/// a refusal means. Plesk's own error text is never read into an answer or a log line: it can carry a customer's login or
-/// domain, and the error code is enough to act on.
+/// A write answers whether Plesk accepted it and a read answers a <see cref="PleskLookup{T}"/>, so the plugin decides
+/// what a refusal means. Plesk's own error text is never read into an answer or a log line: it can carry a customer's
+/// login or domain, and the error code is enough to act on.
 /// </para>
 /// <para>
 /// A transport failure, an HTTP error, or a body that is not a Plesk reply throws <see cref="PleskApiException"/>: the
@@ -27,8 +27,9 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Infrastructure;
 internal sealed class PleskApiClient : IPleskApi
 {
     /// <summary>
-    /// The most bytes of one reply the client buffers. A Plesk reply is a few kilobytes and a full listing a few megabytes;
-    /// anything past this is a misbehaving or hostile endpoint, and it is refused instead of being held in memory.
+    /// The most bytes of one reply the client buffers. A Plesk reply is a few kilobytes and a full listing a few
+    /// megabytes; anything past this is a misbehaving or hostile endpoint, and it is refused instead of being held in
+    /// memory.
     /// </summary>
     public const long MaxResponseBytes = 16 * 1024 * 1024;
 
@@ -80,24 +81,30 @@ internal sealed class PleskApiClient : IPleskApi
             throw PleskApiException.NotAReply();
         }
 
-        var count = int.TryParse(stat.Element("objects")?.Element("clients")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var clients)
+        var count = int.TryParse(stat.Element("objects")?.Element("clients")?.Value, NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var clients)
             ? clients
             : 0;
-        return PleskLookup<PleskServerInfo>.Found(new PleskServerInfo(count, stat.Element("version")?.Element("plesk_version")?.Value));
+        return PleskLookup<PleskServerInfo>.Found(new PleskServerInfo(count,
+            stat.Element("version")?.Element("plesk_version")?.Value));
     }
 
     /// <inheritdoc/>
-    public async Task<PleskLookup<PleskCustomer>> FindCustomerAsync(PleskConnection connection, string login, CancellationToken ct)
+    public async Task<PleskLookup<PleskCustomer>> FindCustomerAsync(PleskConnection connection, string login,
+        CancellationToken ct)
     {
-        var reply = await SendAsync(connection, Customer("get", ByLogin(login), new XElement("dataset", new XElement("gen_info"))), ct);
+        var reply = await SendAsync(connection, Customer("get", ByLogin(login), new XElement("dataset",
+            new XElement("gen_info"))), ct);
         if (!reply.IsSuccess)
         {
-            return reply.ErrorCode == PleskErrorCodes.ObjectNotFound ? PleskLookup<PleskCustomer>.NotFound : PleskLookup<PleskCustomer>.Unknown;
+            return reply.ErrorCode == PleskErrorCodes.ObjectNotFound ? PleskLookup<PleskCustomer>.NotFound
+                : PleskLookup<PleskCustomer>.Unknown;
         }
 
         var info = reply.Result?.Element("data")?.Element("gen_info");
         if (info?.Element("login")?.Value is not { } found
-            || !int.TryParse(info.Element("status")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var status))
+            || !int.TryParse(info.Element("status")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                out var status))
         {
             return PleskLookup<PleskCustomer>.Unknown;
         }
@@ -106,7 +113,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<bool> AddCustomerAsync(PleskConnection connection, string login, string password, CancellationToken ct)
+    public async Task<bool> AddCustomerAsync(PleskConnection connection, string login, string password,
+        CancellationToken ct)
     {
         var operation = Customer(
             "add",
@@ -119,14 +127,16 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public Task<bool> SetCustomerSuspendedAsync(PleskConnection connection, string login, bool suspended, CancellationToken ct)
+    public Task<bool> SetCustomerSuspendedAsync(PleskConnection connection, string login, bool suspended,
+        CancellationToken ct)
     {
         var status = suspended ? PleskCustomerStatus.DisabledByAdmin : PleskCustomerStatus.Active;
         return SetCustomerAsync(connection, login, new XElement("status", (int)status), ct);
     }
 
     /// <inheritdoc/>
-    public Task<bool> SetCustomerPasswordAsync(PleskConnection connection, string login, string password, CancellationToken ct)
+    public Task<bool> SetCustomerPasswordAsync(PleskConnection connection, string login, string password,
+        CancellationToken ct)
     {
         return SetCustomerAsync(connection, login, new XElement("passwd", password), ct);
     }
@@ -138,7 +148,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<PleskLookup<PleskSubscription>> FindSubscriptionAsync(PleskConnection connection, string ownerLogin, CancellationToken ct)
+    public async Task<PleskLookup<PleskSubscription>> FindSubscriptionAsync(PleskConnection connection,
+        string ownerLogin, CancellationToken ct)
     {
         var operation = new XElement(
             "webspace",
@@ -172,7 +183,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription, CancellationToken ct)
+    public async Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection,
+        PleskNewSubscription subscription, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(subscription);
         var operation = new XElement(
@@ -198,7 +210,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<PleskLookup<string>> FindPlanGuidAsync(PleskConnection connection, string planName, CancellationToken ct)
+    public async Task<PleskLookup<string>> FindPlanGuidAsync(PleskConnection connection, string planName,
+        CancellationToken ct)
     {
         var operation = new XElement(
             "service-plan",
@@ -206,7 +219,8 @@ internal sealed class PleskApiClient : IPleskApi
         var reply = await SendAsync(connection, operation, ct);
         if (!reply.IsSuccess)
         {
-            return reply.ErrorCode == PleskErrorCodes.ObjectNotFound ? PleskLookup<string>.NotFound : PleskLookup<string>.Unknown;
+            return reply.ErrorCode == PleskErrorCodes.ObjectNotFound ? PleskLookup<string>.NotFound
+                : PleskLookup<string>.Unknown;
         }
 
         return reply.Result?.Element("guid")?.Value is { Length: > 0 } guid
@@ -215,7 +229,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<bool> SwitchSubscriptionPlanAsync(PleskConnection connection, string ownerLogin, string planGuid, CancellationToken ct)
+    public async Task<bool> SwitchSubscriptionPlanAsync(PleskConnection connection, string ownerLogin, string planGuid,
+        CancellationToken ct)
     {
         var operation = new XElement(
             "webspace",
@@ -227,7 +242,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<PleskLookup<string>> CreateSessionAsync(PleskConnection connection, string login, string userIp, CancellationToken ct)
+    public async Task<PleskLookup<string>> CreateSessionAsync(PleskConnection connection, string login, string userIp,
+        CancellationToken ct)
     {
         // Plesk wants the address base64-encoded, and an empty source_server for a local session.
         var operation = new XElement(
@@ -250,7 +266,8 @@ internal sealed class PleskApiClient : IPleskApi
     /// Staff usually enter the public address, while a Plesk node behind NAT knows only its private one and refuses a
     /// subscription on any address it does not hold. The entered address is therefore used only when Plesk confirms it.
     /// </remarks>
-    public async Task<PleskLookup<string>> FindHostingIpAsync(PleskConnection connection, string? preferred, CancellationToken ct)
+    public async Task<PleskLookup<string>> FindHostingIpAsync(PleskConnection connection, string? preferred,
+        CancellationToken ct)
     {
         var reply = await SendAsync(connection, new XElement("ip", new XElement("get")), ct);
         if (!reply.IsSuccess)
@@ -264,7 +281,8 @@ internal sealed class PleskApiClient : IPleskApi
             .Where(a => a.Address is not null)
             .ToList() ?? [];
 
-        if (preferred is not null && addresses.Exists(a => string.Equals(a.Address, preferred, StringComparison.Ordinal)))
+        if (preferred is not null && addresses.Exists(a => string.Equals(a.Address, preferred,
+            StringComparison.Ordinal)))
         {
             return PleskLookup<string>.Found(preferred);
         }
@@ -277,7 +295,8 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<bool> SetSystemUserPasswordAsync(PleskConnection connection, string ownerLogin, string password, CancellationToken ct)
+    public async Task<bool> SetSystemUserPasswordAsync(PleskConnection connection, string ownerLogin, string password,
+        CancellationToken ct)
     {
         var operation = new XElement(
             "webspace",
@@ -330,7 +349,8 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="setting">The <c>gen_info</c> child to set.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns><see langword="true"/> when Plesk accepted it.</returns>
-    private async Task<bool> SetCustomerAsync(PleskConnection connection, string login, XElement setting, CancellationToken ct)
+    private async Task<bool> SetCustomerAsync(PleskConnection connection, string login, XElement setting,
+        CancellationToken ct)
     {
         var operation = Customer("set", ByLogin(login), new XElement("values", new XElement("gen_info", setting)));
         return (await SendAsync(connection, operation, ct)).IsSuccess;
@@ -341,7 +361,8 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="operation">The operation.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The reply; a refusal is a reply with its error code.</returns>
-    /// <exception cref="PleskApiException">Plesk could not be reached, answered an HTTP error, or answered something that is not a Plesk reply.</exception>
+    /// <exception cref="PleskApiException">Plesk could not be reached, answered an HTTP error, or answered something
+    /// that is not a Plesk reply.</exception>
     private async Task<PleskReply> SendAsync(PleskConnection connection, XElement operation, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -368,16 +389,21 @@ internal sealed class PleskApiClient : IPleskApi
         return reply;
     }
 
-    /// <summary>Reads a reply body as text, refusing one longer than <see cref="MaxResponseBytes"/>.</summary>
+    /// <summary>
+    /// Reads a reply body as text, refusing one longer than <see cref="MaxResponseBytes"/>. The response is read as a
+    /// stream (the request asks for the headers first), so a body past the cap is stopped while it arrives, not after
+    /// it is held.
+    /// </summary>
     /// <param name="content">The reply's content.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The body, decoded as UTF-8 unless a byte order mark says otherwise.</returns>
-    /// <exception cref="HttpRequestException">The body is longer than the cap, by its declared length or while it is read.</exception>
+    /// <exception cref="PleskApiException">The body is longer than the cap, by its declared length or while it is
+    /// read.</exception>
     private static async Task<string> ReadBoundedAsync(HttpContent content, CancellationToken ct)
     {
         if (content.Headers.ContentLength > MaxResponseBytes)
         {
-            throw new HttpRequestException("The reply is longer than the cap.");
+            throw PleskApiException.TooLarge();
         }
 
         await using var stream = await content.ReadAsStreamAsync(ct);
@@ -388,32 +414,41 @@ internal sealed class PleskApiClient : IPleskApi
         {
             if (buffer.Length + read > MaxResponseBytes)
             {
-                throw new HttpRequestException("The reply is longer than the cap.");
+                throw PleskApiException.TooLarge();
             }
 
             buffer.Write(chunk, 0, read);
         }
 
+        // UTF-8 whatever charset the response header names: the XML API's packets are UTF-8, a header that disagrees
+        // would misread the bytes, and a byte order mark still wins.
         buffer.Position = 0;
         using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return await reader.ReadToEndAsync(ct);
     }
 
-    /// <summary>Builds the request and sends it on a client from the host's transport, then reads the status and the body.</summary>
+    /// <summary>Builds the request and sends it on a client from the host's transport, then reads the status and the
+    /// body.</summary>
     /// <param name="connection">The server to send it to.</param>
     /// <param name="operation">The operation.</param>
     /// <param name="name">The operation's name, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the HTTP status is a success, the status, and the body when it is a success.</returns>
-    /// <exception cref="PleskApiException">The request could not be built, got no answer, or was answered with more than <see cref="MaxResponseBytes"/>.</exception>
+    /// <returns>
+    /// Whether the HTTP status is a success (the range <see cref="HttpResponseMessage.IsSuccessStatusCode"/> defines,
+    /// so the caller does not repeat it), the status itself, which the log line and
+    /// <see cref="PleskApiException.Status"/> need, and the body when the status is a success.
+    /// </returns>
+    /// <exception cref="PleskApiException">The request could not be built, got no answer, or was answered with more
+    /// than <see cref="MaxResponseBytes"/> (<see cref="PleskApiException.TooLarge"/>).</exception>
     /// <remarks>
-    /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse control
-    /// characters first) never escapes as a format error: the request simply does not leave. The key travels in a custom
-    /// header, which an automatic redirect would carry to the new address. The plugin cannot turn redirects off on a client
-    /// it does not build, so the host must create the clients of this transport without them; a 3xx answer that does reach
-    /// the plugin is an error status here and is never followed.
+    /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse
+    /// control characters first) never escapes as a format error: the request simply does not leave. The key travels in
+    /// a custom header, which an automatic redirect would carry to the new address. The plugin cannot turn redirects
+    /// off on a client it does not build, so the host must create the clients of this transport without them; a 3xx
+    /// answer that does reach the plugin is an error status here and is never followed.
     /// </remarks>
-    private async Task<(bool IsSuccess, int Status, string Body)> ExchangeAsync(PleskConnection connection, XElement operation, string name, CancellationToken ct)
+    private async Task<(bool IsSuccess, int Status, string Body)> ExchangeAsync(PleskConnection connection,
+        XElement operation, string name, CancellationToken ct)
     {
         try
         {
@@ -423,9 +458,10 @@ internal sealed class PleskApiClient : IPleskApi
             };
             request.Headers.Add(KeyHeader, connection.ApiKey);
 
-            // The host owns the connection pool behind the client, so it is used for this one operation and not disposed.
+            // The host owns the connection pool behind the client, so it is used for this one operation and not
+            // disposed.
             var http = _transport.CreateClient();
-            using var response = await http.SendAsync(request, ct);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode)
             {
                 return (false, (int)response.StatusCode, string.Empty);
@@ -433,7 +469,7 @@ internal sealed class PleskApiClient : IPleskApi
 
             return (true, (int)response.StatusCode, await ReadBoundedAsync(response.Content, ct));
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is not PleskApiException && !ct.IsCancellationRequested)
         {
             // The exception type only: its text could name the address, which the host's guard may have refused.
             _logger.LogWarning("Plesk {Operation} could not be sent ({ErrorType}).", name, ex.GetType().Name);

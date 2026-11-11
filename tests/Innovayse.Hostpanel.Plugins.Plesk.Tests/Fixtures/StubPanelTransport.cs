@@ -2,7 +2,8 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 
-/// <summary>The host's transport as the plugin sees it: a client with no base address, wired to a stand-in handler.</summary>
+/// <summary>The host's transport as the plugin sees it: a client with no base address, wired to a stand-in
+/// handler.</summary>
 public sealed class StubPanelTransport : IPanelTransport
 {
     /// <summary>The handler every client sends its requests to.</summary>

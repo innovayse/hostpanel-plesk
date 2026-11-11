@@ -53,7 +53,7 @@ A package is a folder with exactly these entries: the plugin assembly, `plugin.j
 1. Bump `version` in `plugin.json` and `Version` in the project (a test fails when they differ), and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package, the marketplace shows that section as the release notes, and the release stops without it.
 2. Merge, then push the tag `v<version>`.
 3. `release.yml` builds, tests, stages the package, signs it in the `release` environment and attaches the signed zip and its checksum to a GitHub release.
-4. The `publish` job then uploads that same signed zip to the plugin marketplace, in the same environment, using the upload-only publisher key. Every Innovayse plugin is offered on the marketplace, whether or not its repository is public. It sends the bytes of the GitHub release, so a re-run never signs again, and a version the marketplace already holds counts as published only when the sha256 matches. The plugin id `plesk` must be reserved under the official publisher first.
+4. The `publish` job then uploads that same signed zip to the plugin marketplace, in the same environment, using the upload-only publisher key. It sends the bytes of the GitHub release, so a re-run never signs again, and a version the marketplace already holds counts as published only when the sha256 matches. The plugin id `plesk` must be reserved under the official publisher first.
 
 ## Public repository hygiene
 

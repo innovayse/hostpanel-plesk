@@ -10,12 +10,13 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 
 /// <summary>
 /// Contract tests: the built plugin is exercised through the SDK's public types and the services a host offers
-/// (<see cref="IConfiguration"/>, <see cref="ILogger{TCategoryName}"/>, <see cref="IPanelTransport"/>) and nothing else, so a
-/// dependency on host internals shows up here and not in an installation.
+/// (<see cref="IConfiguration"/>, <see cref="ILogger{TCategoryName}"/>, <see cref="IPanelTransport"/>) and nothing
+/// else, so a dependency on host internals shows up here and not in an installation.
 /// </summary>
 public sealed class PluginContractTests
 {
-    /// <summary>The plugin can be built from what a host offers a plugin constructor, the way the host builds it.</summary>
+    /// <summary>The plugin can be built from what a host offers a plugin constructor, the way the host builds
+    /// it.</summary>
     [Fact]
     public void Plugin_IsActivatedFromConfigurationLoggerAndTransport()
     {
@@ -38,19 +39,23 @@ public sealed class PluginContractTests
     {
         var harness = PleskHarness.Scripted(PleskReplies.ServerStat);
 
-        await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(PleskHarness.Server()), CancellationToken.None);
+        await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(PleskHarness.Server()),
+            CancellationToken.None);
 
         harness.Transport.ClientsCreated.Should().Be(1);
     }
 
-    /// <summary>The plugin assembly compiles against SDK 3 and names no host assembly or HTTP library of its own.</summary>
+    /// <summary>The plugin assembly compiles against SDK 3 and names no host assembly or HTTP library of its
+    /// own.</summary>
     [Fact]
     public void PluginAssembly_ReferencesTheSdkAndNoHostAssembly()
     {
         var references = typeof(PleskProvisioningProvider).Assembly.GetReferencedAssemblies();
 
         references.Should().Contain(reference => reference.Name == "Hostpanel.Sdk" && reference.Version!.Major == 3);
-        references.Should().NotContain(reference => reference.Name!.StartsWith("Innovayse.Hostpanel", StringComparison.Ordinal));
-        references.Should().NotContain(reference => reference.Name == "Microsoft.Extensions.Http" || reference.Name == "Polly.Core");
+        references.Should().NotContain(reference => reference.Name!.StartsWith("Innovayse.Hostpanel",
+            StringComparison.Ordinal));
+        references.Should().NotContain(reference => reference.Name == "Microsoft.Extensions.Http"
+            || reference.Name == "Polly.Core");
     }
 }

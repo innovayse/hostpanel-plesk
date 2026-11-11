@@ -3,7 +3,8 @@ using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 
-/// <summary>Turns the server the host sends with every call into the address and key this plugin talks to Plesk with.</summary>
+/// <summary>Turns the server the host sends with every call into the address and key this plugin talks to Plesk
+/// with.</summary>
 public static class PleskConnections
 {
     /// <summary>The port Plesk answers both its XML API and its panel on when the server has none saved.</summary>
@@ -13,10 +14,12 @@ public static class PleskConnections
     private const int MaxPort = 65535;
 
     /// <summary>Builds the connection for a server.</summary>
-    /// <param name="server">The server, with the credentials the host stores for it; the Plesk API key is its access hash.</param>
+    /// <param name="server">The server, with the credentials the host stores for it; the Plesk API key is its access
+    /// hash.</param>
     /// <returns>
-    /// The connection, or null when the server has no API key, a control character in the key, or a host name or port that cannot make an address. Nothing is
-    /// sent to a server that has no usable address.
+    /// The connection, or null when the server has no API key, the key is a value <see cref="PleskInputRules"/>
+    /// refuses, or the host name or port cannot make an address. Nothing is sent to a server that has no usable
+    /// connection.
     /// </returns>
     public static PleskConnection? From(PanelServerConnection server)
     {
