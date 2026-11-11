@@ -17,6 +17,7 @@ moved onto the SDK's panel contract.
 - Marketplace listing: a cover and two screenshots (the servers list and the server settings form) with their editable sources in `design/`, generic example data only.
 - Every request goes through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
 - Outcomes instead of exceptions: a refusal Plesk gives is a `PanelOperationOutcome` with a `PanelRefusalReason`; the plugin throws only when it does not know what happened, for example when Plesk cannot be reached.
+- A reply is read as a stream and refused once it passes 16 MiB, whether or not its length is announced.
 - Values the XML API cannot carry (control characters, lone surrogates and non-characters in a user name, domain, password or package) are refused before anything is sent, a refused domain is reported as `DomainInvalid`, and the single sign-on address refuses the same ranges the host never dials (link-local, multicast, reserved, broadcast and cloud metadata addresses).
 
 ### Changed
