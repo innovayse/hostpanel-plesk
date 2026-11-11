@@ -1,0 +1,60 @@
+using Innovayse.Hostpanel.Plugins.Plesk.Domain;
+using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
+
+namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
+
+/// <summary>Tests for the small Domain types: what their printed form hides, and what a lookup says.</summary>
+public sealed class PleskRecordsTests
+{
+    /// <summary>The printed form of a connection never shows the key, which would otherwise reach a log or an exception message.</summary>
+    [Fact]
+    public void Connection_PrintsWithoutTheKey()
+    {
+        var text = new PleskConnection("https://plesk.example.com:8443", "super-secret-key").ToString();
+
+        text.Should().Contain("https://plesk.example.com:8443").And.NotContain("super-secret-key");
+    }
+
+    /// <summary>The printed form of a new subscription never shows the system user's password.</summary>
+    [Fact]
+    public void NewSubscription_PrintsWithoutThePassword()
+    {
+        var text = new PleskNewSubscription("owner", "example.com", "10.0.0.5", "Plan", "owner", "super-secret-pass").ToString();
+
+        text.Should().Contain("owner").And.Contain("Plan").And.NotContain("super-secret-pass");
+    }
+
+    /// <summary>A found lookup carries its object, and the two empty answers carry none and differ.</summary>
+    [Fact]
+    public void Lookup_TellsFoundAbsentAndUnknownApart()
+    {
+        var found = PleskLookup<string>.Found("guid");
+
+        found.Outcome.Should().Be(PleskLookupOutcome.Found);
+        found.Value.Should().Be("guid");
+        PleskLookup<string>.NotFound.Outcome.Should().Be(PleskLookupOutcome.NotFound);
+        PleskLookup<string>.NotFound.Value.Should().BeNull();
+        PleskLookup<string>.Unknown.Outcome.Should().Be(PleskLookupOutcome.Unknown);
+        PleskLookup<string>.Unknown.Value.Should().BeNull();
+    }
+
+    /// <summary>Only an authentication status counts as a refused key; the exception carries a fixed sentence.</summary>
+    [Fact]
+    public void ApiException_KnowsAnAuthenticationRefusal()
+    {
+        PleskApiException.Status(401).IsAuthenticationRefusal.Should().BeTrue();
+        PleskApiException.Status(403).IsAuthenticationRefusal.Should().BeTrue();
+        PleskApiException.Status(502).IsAuthenticationRefusal.Should().BeFalse();
+        PleskApiException.Unreachable().IsAuthenticationRefusal.Should().BeFalse();
+        PleskApiException.NotAReply().HttpStatus.Should().BeNull();
+        PleskApiException.Undecided().Message.Should().NotBeNullOrWhiteSpace();
+    }
+
+    /// <summary>The numbers of the customer status are the ones the Plesk XML API uses.</summary>
+    [Fact]
+    public void CustomerStatus_KeepsPleskNumbers()
+    {
+        ((int)PleskCustomerStatus.Active).Should().Be(0);
+        ((int)PleskCustomerStatus.DisabledByAdmin).Should().Be(16);
+    }
+}

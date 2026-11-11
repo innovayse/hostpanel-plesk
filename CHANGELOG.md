@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this plugin are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
+
+## [Unreleased]
+
+## [1.0.0]
+
+First release as a separate plugin package. The behaviour is that of the Plesk provider that shipped inside Hostpanel,
+moved onto the SDK's panel contract.
+
+### Added
+
+- `IProvisioningPanelPlugin` on Hostpanel.Sdk 3.5.0: create, suspend, unsuspend, terminate, change package, change password, single sign-on and connection test. Usage and listing answer `NotSupported`.
+- Marketplace listing: a cover and two screenshots (the servers list and the server settings form) with their editable sources in `design/`, generic example data only.
+- Every request goes through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
+- Outcomes instead of exceptions: a refusal Plesk gives is a `PanelOperationOutcome` with a `PanelRefusalReason`; the plugin throws only when it does not know what happened, for example when Plesk cannot be reached.
+
+### Changed
+
+- Delivered as a signed package instead of being part of the Hostpanel image.
+- A lost answer to a create is no longer reported as a refusal; the operation throws and the host retries it.
+- The manifest lists the `provisioningPanel` capability and serves the `plesk` server module.
