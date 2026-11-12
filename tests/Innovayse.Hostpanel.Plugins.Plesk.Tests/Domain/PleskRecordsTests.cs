@@ -1,5 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Domain;
 
@@ -13,7 +14,9 @@ public sealed class PleskRecordsTests
     [Fact]
     public void Connection_PrintsWithoutTheKey()
     {
-        var text = new PleskConnection("https://plesk.example.com:8443", "super-secret-key").ToString();
+        var connection = new PleskConnection(
+            "https://plesk.example.com:8443", "super-secret-key", PleskHarness.Server());
+        var text = connection.ToString();
 
         text.Should().Contain("https://plesk.example.com:8443").And.NotContain("super-secret-key");
     }

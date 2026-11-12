@@ -14,7 +14,8 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Infrastructure;
 public sealed class PleskApiClientTests
 {
     /// <summary>The connection every test sends to; its key cannot work anywhere.</summary>
-    private static readonly PleskConnection Connection = new("https://plesk.example.com:8443", "key");
+    private static readonly PleskConnection Connection =
+        new("https://plesk.example.com:8443", "key", PleskHarness.Server());
 
     /// <summary>Builds a client over a scripted server that has no reply, so a request that leaves is a test
     /// failure.</summary>
@@ -67,7 +68,7 @@ public sealed class PleskApiClientTests
     public async Task Request_Throws_ThePluginsOwnException_WhenTheKeyCannotBeAHeader()
     {
         var (client, server, _) = Build();
-        var badKey = new PleskConnection("https://plesk.example.com:8443", "bad\nkey");
+        var badKey = new PleskConnection("https://plesk.example.com:8443", "bad\nkey", PleskHarness.Server());
 
         var act = () => client.FindCustomerAsync(badKey, "user", CancellationToken.None);
 
@@ -153,7 +154,7 @@ public sealed class PleskApiClientTests
         (await act.Should().ThrowAsync<PleskApiException>()).Which.Message.Should().Contain("size cap");
         body.ReadCount.Should().Be(0);
         logger.Messages.Should().ContainSingle(message => message.Contains("customer.get")
-            && message.Contains("announced"));
+            && message.Contains("TooLarge"));
     }
 
     /// <summary>
@@ -171,7 +172,7 @@ public sealed class PleskApiClientTests
 
         (await act.Should().ThrowAsync<PleskApiException>()).Which.Message.Should().Contain("size cap");
         logger.Messages.Should().ContainSingle(message => message.Contains("customer.get")
-            && message.Contains("answered more than"));
+            && message.Contains("TooLarge"));
         logger.Messages.Should().NotContain(message => message.Contains("not a Plesk reply"));
     }
 
@@ -215,6 +216,6 @@ public sealed class PleskApiClientTests
 
         (await act.Should().ThrowAsync<PleskApiException>()).Which.Message.Should().Contain("could not be reached");
         logger.Messages.Should().ContainSingle(message => message.Contains("customer.get")
-            && message.Contains("did not deliver"));
+            && message.Contains("TimedOut"));
     }
 }

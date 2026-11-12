@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Plesk.Domain;
 
@@ -30,7 +31,7 @@ public sealed record PleskNewSubscription(
         builder.Append(", IpAddress = ").Append(IpAddress);
         builder.Append(", PlanName = ").Append(PlanName);
         builder.Append(", SystemUser = ").Append(SystemUser);
-        builder.Append(", Password = ***");
+        builder.Append(", Password = ").Append(SecretMask.Text);
         return true;
     }
 }
