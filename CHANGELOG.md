@@ -5,6 +5,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.7.0 and sets `minHostVersion` to 3.7.0, because it calls the new
+  `IPanelTransport.CreateClient(PanelServerConnection)`.
+- The client of a call is created for its server, so the operator's setting "accept a self signed certificate" now
+  works for Plesk servers, which install with a self signed certificate.
+- The client uses `PluginHttp` of the SDK for the send, the bounded and timed read of the body and the check of the
+  final host. The hand written body reader, connection fault wrapping and body deadline are gone. The wait for the
+  headers now has its own deadline of a minute, and an answer that does not come from the server's own scheme, host and
+  port is not read.
+- The key and the password of a new subscription print as `SecretMask.Text` of the SDK.
+- Tests run the SDK checks `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and the two `PanelTransportContract`
+  self signed checks against a transport double, and cover that a call asks for the client of its server.
+
 ## [1.0.0]
 
 First release as a separate plugin package. The behaviour is that of the Plesk provider that shipped inside Hostpanel,

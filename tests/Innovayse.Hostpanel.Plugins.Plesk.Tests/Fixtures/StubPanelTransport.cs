@@ -18,6 +18,9 @@ public sealed class StubPanelTransport : IPanelTransport
         _handler = handler;
     }
 
+    /// <summary>Gets the server the plugin last asked a client for, or <see langword="null"/> for none.</summary>
+    public PanelServerConnection? LastServer { get; private set; }
+
     /// <summary>Gets how many clients the plugin asked for.</summary>
     public int ClientsCreated { get; private set; }
 
@@ -26,5 +29,12 @@ public sealed class StubPanelTransport : IPanelTransport
     {
         ClientsCreated++;
         return new HttpClient(_handler, disposeHandler: false);
+    }
+
+    /// <inheritdoc/>
+    public HttpClient CreateClient(PanelServerConnection server)
+    {
+        LastServer = server;
+        return CreateClient();
     }
 }

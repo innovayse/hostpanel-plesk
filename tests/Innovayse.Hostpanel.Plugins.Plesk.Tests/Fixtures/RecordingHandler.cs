@@ -25,6 +25,10 @@ public abstract class RecordingHandler : HttpMessageHandler
         request.Headers.TryGetValues("KEY", out var keys);
         _requests.Add(new RecordedRequest(request.Method, request.RequestUri!.PathAndQuery,
             request.RequestUri.Authority, body, keys?.SingleOrDefault()));
-        return Reply(body);
+        var reply = Reply(body);
+
+        // A real handler names the request in the response, and the plugin checks the answer came from its server.
+        reply.RequestMessage ??= request;
+        return reply;
     }
 }

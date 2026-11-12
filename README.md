@@ -5,7 +5,7 @@
 [Plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk) |
 [Discord](https://discord.gg/NfqTkyTgD)
 
-Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.5.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
+Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
 
 ## What it does
 

@@ -2,6 +2,8 @@ using System.Net;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Plesk.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Plesk.Domain;
@@ -32,17 +34,16 @@ internal sealed class PleskApiClient : IPleskApi
     /// customer, one subscription, one plan, the statistics, the address list of one node); anything past this is a
     /// misbehaving or hostile endpoint, and it is refused instead of being held in memory.
     /// </summary>
-    public const long MaxResponseBytes = 1024 * 1024;
+    public const int MaxResponseBytes = 1024 * 1024;
 
     /// <summary>
-    /// How long, in seconds, a reply may take to arrive once its headers have. The client reads the headers first, so
-    /// the timeout of the host's client covers only them; a body that stalls would otherwise wait for ever. Replies are
-    /// small, so a minute is far beyond a healthy one.
+    /// How long, in seconds, a reply may take to arrive once its headers have. The headers have their own deadline; a
+    /// body that stalls would otherwise wait for ever. Replies are small, so a minute is far beyond a healthy one.
     /// </summary>
     public const int DefaultBodyTimeoutSeconds = 60;
 
-    /// <summary>How many bytes of a reply are read at a time.</summary>
-    private const int ChunkBytes = 81920;
+    /// <summary>How long the headers of a reply may take to arrive.</summary>
+    private static readonly TimeSpan HeadersTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>The path of the XML API on a Plesk server.</summary>
     private const string AgentPath = "/enterprise/control/agent.php";
@@ -67,6 +68,9 @@ internal sealed class PleskApiClient : IPleskApi
 
     /// <summary>How long a reply may take to arrive once its headers have.</summary>
     private readonly TimeSpan _bodyTimeout;
+
+    /// <summary>Sends the requests and reads the bodies, with the deadlines running on the system clock.</summary>
+    private readonly PluginHttp _pluginHttp = new(TimeProvider.System);
 
     /// <summary>Initializes a new instance of the <see cref="PleskApiClient"/> class with the default body
     /// deadline.</summary>
@@ -413,15 +417,16 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The body of a successful reply.</returns>
     /// <exception cref="PleskApiException">
-    /// The request could not be built, got no answer, was answered with an HTTP error status (logged here), did not
-    /// deliver its body within the deadline, or was answered with more than <see cref="MaxResponseBytes"/>.
+    /// The request could not be built, got no answer, was answered by another address or with an HTTP error status
+    /// (logged here), did not deliver its body within the deadline, or was answered with more than
+    /// <see cref="MaxResponseBytes"/>.
     /// </exception>
     /// <remarks>
     /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse
     /// control characters first) never escapes as a format error: the request simply does not leave. The key travels in
-    /// a custom header, which an automatic redirect would carry to the new address. The plugin cannot turn redirects
-    /// off on a client it does not build, so the host must create the clients of this transport without them; a 3xx
-    /// answer that does reach the plugin is an error status here and is never followed.
+    /// a custom header, which an automatic redirect would carry to the new address. The client the transport creates
+    /// for the server does not follow redirects, a 3xx answer is an error status here, and an answer that does not
+    /// come from the server's own scheme, host and port is not read.
     /// </remarks>
     private async Task<string> ExchangeAsync(PleskConnection connection, XElement operation, string name,
         CancellationToken ct)
@@ -435,9 +440,10 @@ internal sealed class PleskApiClient : IPleskApi
             request.Headers.Add(KeyHeader, connection.ApiKey);
 
             // The host owns the connection pool behind the client, so it is used for this one operation and not
-            // disposed.
-            var http = _transport.CreateClient();
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            // disposed. It is created for the server, so the operator's setting for a self signed certificate applies.
+            var http = _transport.CreateClient(connection.Server);
+            using var response = await _pluginHttp.SendAsync(http, request, HeadersTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, new Uri(connection.BaseUrl));
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Plesk {Operation} answered HTTP {StatusCode}.", name, (int)response.StatusCode);
@@ -445,79 +451,29 @@ internal sealed class PleskApiClient : IPleskApi
                 throw PleskApiException.Status((int)response.StatusCode, refusedKey);
             }
 
-            return await ReadBodyAsync(response.Content, name, ct);
+            var body = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, _bodyTimeout, ct);
+
+            // UTF-8 whatever charset the response header names: the XML API's packets are UTF-8, a header that
+            // disagrees would misread the bytes, and a byte order mark still wins.
+            using var reader = new StreamReader(
+                new MemoryStream(body),
+                Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true);
+            return await reader.ReadToEndAsync(ct);
+        }
+        catch (PluginHttpException fault)
+        {
+            // The kind of fault only: its text could name the address, which the host's guard may have refused.
+            _logger.LogWarning("Plesk {Operation} failed ({Fault}).", name, fault.Fault);
+            throw fault.Fault == PluginHttpFault.TooLarge
+                ? PleskApiException.TooLarge()
+                : PleskApiException.Unreachable();
         }
         catch (Exception ex) when (ex is not PleskApiException && !ct.IsCancellationRequested)
         {
-            // The exception type only: its text could name the address, which the host's guard may have refused.
+            // The exception type only: its text could name the address or a value of the packet.
             _logger.LogWarning("Plesk {Operation} could not be sent ({ErrorType}).", name, ex.GetType().Name);
             throw PleskApiException.Unreachable();
         }
-    }
-
-    /// <summary>Reads a reply body under its own deadline.</summary>
-    /// <param name="content">The reply's content.</param>
-    /// <param name="name">The operation's name, for the log lines.</param>
-    /// <param name="ct">The caller's cancellation token.</param>
-    /// <returns>The body.</returns>
-    /// <exception cref="PleskApiException">The body did not arrive in time, or is longer than the cap.</exception>
-    /// <exception cref="OperationCanceledException">The caller cancelled; that stays a cancellation.</exception>
-    private async Task<string> ReadBodyAsync(HttpContent content, string name, CancellationToken ct)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(_bodyTimeout);
-        try
-        {
-            return await ReadBoundedAsync(content, name, deadline.Token);
-        }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
-        {
-            // Only the deadline fired, not the caller: the server stopped sending, which is an unreachable server.
-            _logger.LogWarning("Plesk {Operation} did not deliver its reply within {Seconds} seconds.", name,
-                _bodyTimeout.TotalSeconds);
-            throw PleskApiException.Unreachable();
-        }
-    }
-
-    /// <summary>
-    /// Reads a reply body as text, refusing one longer than <see cref="MaxResponseBytes"/>. The response is read as a
-    /// stream (the request asks for the headers first), so a body past the cap is stopped while it arrives, not after
-    /// it is held, and a declared length past the cap is refused before a byte is read.
-    /// </summary>
-    /// <param name="content">The reply's content.</param>
-    /// <param name="name">The operation's name, for the log line.</param>
-    /// <param name="ct">Cancellation token, which also carries the body deadline.</param>
-    /// <returns>The body, decoded as UTF-8 unless a byte order mark says otherwise.</returns>
-    /// <exception cref="PleskApiException">The body is longer than the cap, by its declared length or while it is
-    /// read.</exception>
-    private async Task<string> ReadBoundedAsync(HttpContent content, string name, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > MaxResponseBytes)
-        {
-            _logger.LogWarning("Plesk {Operation} announced a reply longer than {MaxBytes} bytes.", name,
-                MaxResponseBytes);
-            throw PleskApiException.TooLarge();
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ChunkBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                _logger.LogWarning("Plesk {Operation} answered more than {MaxBytes} bytes.", name, MaxResponseBytes);
-                throw PleskApiException.TooLarge();
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        // UTF-8 whatever charset the response header names: the XML API's packets are UTF-8, a header that disagrees
-        // would misread the bytes, and a byte order mark still wins. Decoded from a view of the buffer, not a copy.
-        using var view = new MemoryStream(buffer.GetBuffer(), 0, (int)buffer.Length, writable: false);
-        using var reader = new StreamReader(view, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return await reader.ReadToEndAsync(ct);
     }
 }

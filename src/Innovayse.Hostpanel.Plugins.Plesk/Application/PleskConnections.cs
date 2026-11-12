@@ -41,6 +41,6 @@ public static class PleskConnections
         // The builder writes an IPv6 literal in brackets and keeps a path or a user name out of the host.
         var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
         var address = new UriBuilder(scheme, server.Hostname, port).Uri.GetLeftPart(UriPartial.Authority);
-        return new PleskConnection(address, server.AccessHash);
+        return new PleskConnection(address, server.AccessHash, server);
     }
 }
