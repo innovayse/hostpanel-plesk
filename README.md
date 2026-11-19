@@ -36,6 +36,14 @@ The plugin has no settings of its own. Each Plesk server in Hostpanel carries th
 | Access hash | The Plesk secret key, sent in the `KEY` header. Create it for the address Hostpanel connects from. |
 | IP address | Preferred address for new subscriptions. It is used only when Plesk lists it, because a node behind NAT knows only its private address. |
 
+## Servers and services saved by Hostpanel's built-in provider
+
+A Plesk server and its services saved before this plugin keep working with no change to their records:
+
+- The Plesk key stays in the server's access hash. The user name, API token and account id of the row are not read.
+- The built-in provider kept no port per server and always used HTTPS, so such a server has no saved port and **Use SSL** on. The plugin then talks to port 8443. A server whose Plesk answered on another port through the old `Provisioning:PleskPort` setting needs that port saved in its **Port** field.
+- A service's provisioning reference is the customer's login, the same bare username the built-in provider stored, so suspend, unsuspend, terminate, change package, change password and single sign-on find the account by it.
+
 ## How it talks to the host
 
 The plugin takes the SDK's `IPanelTransport` and sends every request on the client it creates, so the host's address guard, timeouts and no retry rule apply. It never builds its own `HttpClient`.
