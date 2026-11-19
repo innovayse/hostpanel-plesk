@@ -5,6 +5,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tests and a README section pin that servers and services saved by Hostpanel's built-in provider keep working: the key
+  is read from the access hash only, a server with no saved port is reached on 8443, and the provisioning reference is
+  the bare login the built-in provider stored.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed
