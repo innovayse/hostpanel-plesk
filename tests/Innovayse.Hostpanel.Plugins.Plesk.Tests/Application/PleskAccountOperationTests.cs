@@ -6,7 +6,7 @@ using Innovayse.Hostpanel.Plugins.Plesk.Tests.Fixtures;
 namespace Innovayse.Hostpanel.Plugins.Plesk.Tests.Application;
 
 /// <summary>
-/// Tests for suspend, unsuspend, terminate, change package, change password, usage and listing of
+/// Tests for suspend, unsuspend, terminate, change package and change password of
 /// <see cref="Innovayse.Hostpanel.Plugins.Plesk.Application.PleskProvisioningProvider"/> against a scripted Plesk
 /// server: the packets it sends and how each refusal is told apart from an account that is already as asked or gone.
 /// </summary>
@@ -260,20 +260,41 @@ public sealed class PleskAccountOperationTests
     }
 
     /// <summary>
-    /// A system user password Plesk refuses is a refusal, since the two passwords must not drift
-    /// apart.
+    /// A system user password Plesk refuses after the panel password changed is an unfinished change, not a refusal:
+    /// the host must retry, because the two passwords have drifted apart and a refusal would leave them so.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task ChangePassword_IsRefused_WhenThePleskRefusesTheSystemUser()
+    public async Task ChangePassword_Throws_WhenPleskRefusesTheSystemUserAfterThePanelPasswordChanged()
     {
         var harness = PleskHarness.Scripted(PleskReplies.CustomerOk, PleskReplies.WrongKey);
+        var account = PleskHarness.Account();
+
+        var act = () => harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
+            account.Service, "N3w&pass"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<PleskApiException>();
+        harness.Handler.Requests.Should().HaveCount(2);
+        harness.Logger.Messages.Should().NotContain(m => m.Contains("N3w&pass", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A panel password Plesk refuses for a customer that exists changes nothing, so it is a refusal and the system
+    /// user's password is never asked for.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ChangePassword_IsRefused_WhenPleskRefusesThePanelPasswordOfAnExistingCustomer()
+    {
+        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
         var account = PleskHarness.Account();
 
         var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
             account.Service, "N3w&pass"), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        harness.Handler.Requests.Should().HaveCount(2, "the customer lookup is the second request, no webspace.set");
+        harness.Handler.Requests.Should().NotContain(r => r.Body.Contains("ftp_password", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -371,33 +392,6 @@ public sealed class PleskAccountOperationTests
 
         (await act.Should().ThrowAsync<PleskApiException>()).Which.HttpStatus.Should().Be(302);
         harness.Handler.Requests.Should().ContainSingle();
-    }
-
-    /// <summary>Plesk is not asked for usage figures: the plugin says so, and sends nothing.</summary>
-    /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task Usage_IsNotSupported()
-    {
-        var harness = PleskHarness.Scripted();
-
-        var result = await harness.Plugin.GetUsageAsync(PleskHarness.Account(), CancellationToken.None);
-
-        result.Outcome.Should().Be(PanelOperationOutcome.NotSupported);
-        harness.Handler.Requests.Should().BeEmpty();
-    }
-
-    /// <summary>Plesk is not asked to list its accounts: the plugin says so, and sends nothing.</summary>
-    /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task ListAccounts_IsNotSupported()
-    {
-        var harness = PleskHarness.Scripted();
-
-        var result = await harness.Plugin.ListAccountsAsync(new PanelListAccountsContext(PleskHarness.Server(), null),
-            CancellationToken.None);
-
-        result.Outcome.Should().Be(PanelOperationOutcome.NotSupported);
-        harness.Handler.Requests.Should().BeEmpty();
     }
 
     /// <summary>An operation on an account needs its reference; only a create may lack one.</summary>

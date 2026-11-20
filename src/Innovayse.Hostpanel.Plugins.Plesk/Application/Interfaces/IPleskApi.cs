@@ -27,13 +27,12 @@ public interface IPleskApi
     /// <returns>The customer, a positive "not found", or "unknown".</returns>
     Task<PleskLookup<PleskCustomer>> FindCustomerAsync(PleskConnection connection, string login, CancellationToken ct);
 
-    /// <summary>Creates a customer whose login and display name are the service's username.</summary>
+    /// <summary>Creates a customer with the client's name and address.</summary>
     /// <param name="connection">The server to create it on.</param>
-    /// <param name="login">The customer's login.</param>
-    /// <param name="password">The customer's panel password; never logged.</param>
+    /// <param name="customer">The login, password, display name and address; none of it is logged.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns><see langword="true"/> when Plesk accepted it.</returns>
-    Task<bool> AddCustomerAsync(PleskConnection connection, string login, string password, CancellationToken ct);
+    Task<bool> AddCustomerAsync(PleskConnection connection, PleskNewCustomer customer, CancellationToken ct);
 
     /// <summary>Disables or re-enables a customer, which disables or re-enables its subscriptions too.</summary>
     /// <param name="connection">The server the customer is on.</param>
@@ -68,10 +67,29 @@ public interface IPleskApi
     /// <param name="ownerLogin">The customer's login.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The customer's first subscription; "not found" when the customer has none or does not exist; "unknown" when the
-    /// reply could not be used.
+    /// The customer's primary subscription, the one with the lowest id, which is the one the service was made with
+    /// when the customer owns more than one; "not found" when the customer has none or does not exist; "unknown" when
+    /// the reply could not be used.
     /// </returns>
     Task<PleskLookup<PleskSubscription>> FindSubscriptionAsync(PleskConnection connection, string ownerLogin,
+        CancellationToken ct);
+
+    /// <summary>Reads one page of the subscriptions the server holds.</summary>
+    /// <param name="connection">The server to ask.</param>
+    /// <param name="afterId">The id of the last subscription of the previous page, or 0 for the first page.</param>
+    /// <param name="pageSize">The most subscriptions the page holds.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The page, by ascending id; "unknown" when the reply could not be used.</returns>
+    Task<PleskLookup<PleskAccountPage>> ListSubscriptionsAsync(PleskConnection connection, int afterId, int pageSize,
+        CancellationToken ct);
+
+    /// <summary>Reads the disk and traffic figures of a customer's primary subscription.</summary>
+    /// <param name="connection">The server to ask.</param>
+    /// <param name="ownerLogin">The customer's login.</param>
+    /// <param name="trafficSince">The first day the traffic is counted from.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The figures, a positive "not found" when there is no subscription, or "unknown".</returns>
+    Task<PleskLookup<PleskUsage>> FindUsageAsync(PleskConnection connection, string ownerLogin, DateOnly trafficSince,
         CancellationToken ct);
 
     /// <summary>Creates a subscription with a web space on the given service plan.</summary>

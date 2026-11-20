@@ -76,4 +76,38 @@ public sealed class PleskPacketTests
     {
         PleskPacket.Parse(body).Should().BeNull();
     }
+
+    /// <summary>A read that selects several objects answers one result each, and all of them are handed back in order.</summary>
+    [Fact]
+    public void Parse_ReturnsEveryResult_OfAReadOfSeveralObjects()
+    {
+        var reply = PleskPacket.Parse("<packet><webspace><get><result><status>ok</status><id>9</id></result>" +
+            "<result><status>ok</status><id>2</id></result></get></webspace></packet>");
+
+        reply.Should().NotBeNull();
+        reply!.IsSuccess.Should().BeTrue();
+        reply.Results.Select(r => r.Element("id")!.Value).Should().Equal("9", "2");
+        reply.Result!.Element("id")!.Value.Should().Be("9");
+    }
+
+    /// <summary>One refused result fails the reply, with its code and no results, wherever it stands.</summary>
+    [Fact]
+    public void Parse_IsARefusal_WhenAnyResultIsRefused()
+    {
+        var reply = PleskPacket.Parse("<packet><webspace><get><result><status>ok</status><id>9</id></result>" +
+            "<result><status>error</status><errcode>1013</errcode></result></get></webspace></packet>");
+
+        reply.Should().NotBeNull();
+        reply!.IsSuccess.Should().BeFalse();
+        reply.ErrorCode.Should().Be(1013);
+        reply.Results.Should().BeEmpty();
+        reply.Result.Should().BeNull();
+    }
+
+    /// <summary>A packet with no result and no system element is not a reply.</summary>
+    [Fact]
+    public void Parse_IsNull_ForAPacketWithNoResult()
+    {
+        PleskPacket.Parse("<packet><webspace><get/></webspace></packet>").Should().BeNull();
+    }
 }

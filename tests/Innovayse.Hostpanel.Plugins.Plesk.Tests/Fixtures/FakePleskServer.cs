@@ -85,8 +85,14 @@ public sealed class FakePleskServer : RecordingHandler
                 return DeleteCustomer(login!);
             case "webspace.add":
                 return AddSubscription(verb);
+            case "webspace.get" when filter?.Element("owner-login") is null:
+                return ListSubscriptions();
+            case "webspace.get" when verb.Element("dataset")?.Element("disk_usage") is not null:
+                return _subscriptions.ContainsKey(login!) ? PleskReplies.SubscriptionUsage : PleskReplies.NoSubscription;
             case "webspace.get":
                 return GetSubscription(login!);
+            case "webspace.get_traffic":
+                return PleskReplies.NoTraffic;
             case "webspace.set":
             case "webspace.switch-subscription":
                 return _subscriptions.ContainsKey(login!) ? PleskReplies.SubscriptionOk : PleskReplies.NoSuchCustomer;
@@ -176,6 +182,21 @@ public sealed class FakePleskServer : RecordingHandler
 
         _subscriptions[owner] = domain;
         return PleskReplies.SubscriptionOk;
+    }
+
+    /// <summary>Lists every subscription of the server, numbered in the order they were made.</summary>
+    /// <returns>The reply packet.</returns>
+    private string ListSubscriptions()
+    {
+        if (_subscriptions.Count == 0)
+        {
+            return PleskReplies.NoSubscriptionAtAll;
+        }
+
+        var results = _subscriptions.Select((s, index) =>
+            $"<result><status>ok</status><id>{index + 1}</id><data><gen_info><name>{s.Value}</name><status>0</status>" +
+            $"<owner-login>{s.Key}</owner-login></gen_info></data></result>");
+        return $"<packet><webspace><get>{string.Concat(results)}</get></webspace></packet>";
     }
 
     /// <summary>Reads the subscription of an owner.</summary>

@@ -64,6 +64,55 @@ public static class PleskReplies
             """<status>ok</status><id>1</id><data><gen_info><name>example.com</name><status>0</status>""" +
             """</gen_info></data></result></get></webspace></packet>""";
 
+    /// <summary>Every subscription of a server: three of them, the middle one disabled, in no particular order.</summary>
+    public const string SubscriptionList =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><get>""" +
+            """<result><status>ok</status><id>9</id><data><gen_info><name>third.example.com</name><status>0</status>""" +
+            """<owner-login>third</owner-login></gen_info></data></result>""" +
+            """<result><status>ok</status><id>2</id><data><gen_info><name>first.example.com</name><status>0</status>""" +
+            """<owner-login>first</owner-login></gen_info></data></result>""" +
+            """<result><status>ok</status><id>5</id><data><gen_info><name>second.example.com</name>""" +
+            """<status>16</status><owner-login>second</owner-login></gen_info></data></result>""" +
+            """</get></webspace></packet>""";
+
+    /// <summary>A server with no subscription at all, answered like an owner with none.</summary>
+    public const string NoSubscriptionAtAll =
+        """<packet><webspace><get><result><status>ok</status></result></get></webspace></packet>""";
+
+    /// <summary>A customer that owns two subscriptions; the one made first has the lower id and comes second.</summary>
+    public const string TwoSubscriptions =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><get>""" +
+            """<result><status>ok</status><id>8</id><data><gen_info><name>later.example.com</name><status>0</status>""" +
+            """</gen_info></data></result>""" +
+            """<result><status>ok</status><id>3</id><data><gen_info><name>first.example.com</name><status>0</status>""" +
+            """</gen_info></data></result></get></webspace></packet>""";
+
+    /// <summary>The disk and the limits of a subscription: 3 + 4 bytes in use, 1000 of disk, unlimited traffic.</summary>
+    public const string SubscriptionUsage =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><get><result>""" +
+            """<status>ok</status><id>3</id><data><disk_usage><httpdocs>3</httpdocs><logs>4</logs></disk_usage>""" +
+            """<limits><limit><name>disk_space</name><value>1000</value></limit>""" +
+            """<limit><name>max_traffic</name><value>-1</value></limit></limits></data></result></get></webspace>""" +
+            """</packet>""";
+
+    /// <summary>The disk and limits of a subscription that has a traffic quota and no disk quota.</summary>
+    public const string SubscriptionUsageWithTrafficQuota =
+        """<packet><webspace><get><result><status>ok</status><id>3</id><data>""" +
+            """<limits><limit><name>max_traffic</name><value>5000</value></limit></limits></data></result></get>""" +
+            """</webspace></packet>""";
+
+    /// <summary>The traffic of two days: 1 + 2 + 3 + 4 bytes on the first and 10 on the second.</summary>
+    public const string SubscriptionTraffic =
+        """<packet><webspace><get_traffic><result><status>ok</status><id>3</id>""" +
+            """<traffic><date>2026-11-01</date><http_in>1</http_in><http_out>2</http_out><ftp_in>3</ftp_in>""" +
+            """<ftp_out>4</ftp_out></traffic><traffic><date>2026-11-02</date><http_in>10</http_in></traffic>""" +
+            """</result></get_traffic></webspace></packet>""";
+
+    /// <summary>A traffic reply for a subscription that moved no bytes.</summary>
+    public const string NoTraffic =
+        """<packet><webspace><get_traffic><result><status>ok</status><id>3</id></result></get_traffic></webspace>""" +
+            """</packet>""";
+
     /// <summary>Plesk's answer for a customer that owns no subscription.</summary>
     public const string NoSubscription =
         """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><webspace><get><result>""" +
