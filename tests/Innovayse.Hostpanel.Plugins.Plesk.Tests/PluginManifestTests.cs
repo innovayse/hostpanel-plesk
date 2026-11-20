@@ -70,13 +70,14 @@ public sealed class PluginManifestTests
         typeof(IProvisioningPanelPlugin).IsAssignableFrom(entry).Should().BeTrue();
     }
 
-    /// <summary>The manifest lists the capability the class implements, and the list agrees with the code.</summary>
+    /// <summary>The manifest lists the capabilities the class implements, and the list agrees with the code.</summary>
     [Fact]
-    public void Manifest_ListsTheProvisioningPanelCapability()
+    public void Manifest_ListsTheProvisioningPanelAndLoginCapabilities()
     {
         var manifest = ReadManifest();
 
-        manifest.Capabilities.Should().Equal(PluginCapabilities.ProvisioningPanel);
+        manifest.Capabilities.Should().Equal(
+            PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin);
     }
 
     /// <summary>
@@ -162,5 +163,31 @@ public sealed class PluginManifestTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The class implements the login details contract its second capability promises, so the host never finds a
+    /// declared capability missing.
+    /// </summary>
+    [Fact]
+    public void EntryPoint_ImplementsTheLoginContract_ThatTheManifestDeclares()
+    {
+        var manifest = ReadManifest();
+
+        manifest.Capabilities.Should().Contain(PluginCapabilities.ProvisioningPanelLogin);
+        typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(PleskProvisioningProvider)).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login capability (SDK
+    /// 3.9.0), so it needs a host that ships the SDK that reads both: 0.7.0, the first host release that knows the
+    /// capability. An older host would throw <see cref="MissingMethodException"/> or refuse the manifest.
+    /// </summary>
+    [Fact]
+    public void Manifest_RequiresTheFirstHostThatReadsTheDeclaredCapabilities()
+    {
+        var manifest = ReadManifest();
+
+        manifest.MinHostVersion.Should().Be("0.7.0");
     }
 }

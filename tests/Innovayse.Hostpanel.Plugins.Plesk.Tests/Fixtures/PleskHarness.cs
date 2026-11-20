@@ -21,12 +21,14 @@ public sealed class PleskHarness
 
     /// <summary>Initializes a new instance of the <see cref="PleskHarness"/> class over a handler.</summary>
     /// <param name="handler">The stand-in Plesk server.</param>
-    public PleskHarness(RecordingHandler handler)
+    /// <param name="clock">The clock the plugin reads, or null for the system clock.</param>
+    public PleskHarness(RecordingHandler handler, TimeProvider? clock = null)
     {
         Handler = handler;
         Transport = new StubPanelTransport(handler);
         Logger = new CapturingLogger<PleskProvisioningProvider>();
-        Plugin = new PleskProvisioningProvider(new ConfigurationBuilder().Build(), Logger, Transport);
+        Plugin = new PleskProvisioningProvider(new ConfigurationBuilder().Build(), Logger, Transport,
+            clock ?? TimeProvider.System);
     }
 
     /// <summary>Gets the stand-in Plesk server.</summary>
@@ -46,13 +48,16 @@ public sealed class PleskHarness
     /// <returns>The harness; its <see cref="Handler"/> is the scripted server.</returns>
     public static PleskHarness Scripted(params string[] replies)
     {
-        var handler = new ScriptedPleskHandler();
-        foreach (var reply in replies)
-        {
-            handler.Enqueue(reply);
-        }
+        return Build(null, replies);
+    }
 
-        return new PleskHarness(handler);
+    /// <summary>Builds a harness over a scripted server, with a clock that reads one moment.</summary>
+    /// <param name="now">The moment the plugin's clock reads.</param>
+    /// <param name="replies">The bodies, one per expected request.</param>
+    /// <returns>The harness; its <see cref="Handler"/> is the scripted server.</returns>
+    public static PleskHarness ScriptedAt(DateTimeOffset now, params string[] replies)
+    {
+        return Build(new FixedTimeProvider(now), replies);
     }
 
     /// <summary>Builds the server the host would send with a call.</summary>
@@ -86,5 +91,20 @@ public sealed class PleskHarness
             "example.com",
             Login,
             Password);
+    }
+
+    /// <summary>Builds a harness over a scripted server.</summary>
+    /// <param name="clock">The clock the plugin reads, or null for the system clock.</param>
+    /// <param name="replies">The bodies, one per expected request.</param>
+    /// <returns>The harness; its <see cref="Handler"/> is the scripted server.</returns>
+    private static PleskHarness Build(TimeProvider? clock, string[] replies)
+    {
+        var handler = new ScriptedPleskHandler();
+        foreach (var reply in replies)
+        {
+            handler.Enqueue(reply);
+        }
+
+        return new PleskHarness(handler, clock);
     }
 }

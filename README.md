@@ -5,7 +5,7 @@
 [Plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk) |
 [Discord](https://discord.gg/NfqTkyTgD)
 
-Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
+Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.10.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
 
 ## What it does
 
@@ -13,16 +13,30 @@ One Plesk customer and one subscription per service. The service's username is t
 
 | Operation | How |
 |---|---|
-| Create | Adds the customer, then the subscription on the plan, on a shared address Plesk lists (the server's own address when Plesk holds it). A customer that already holds the username is never built on: it is answered `AlreadyApplied` with its subscription's domain, or with none, for the host to adopt or refuse. A refused subscription removes the customer this call made. |
+| Create | Adds the customer with the client's name and e-mail address (the login stands in for a missing name, and an address Plesk cannot carry is left out), then the subscription on the plan, on a shared address Plesk lists (the server's own address when Plesk holds it). A customer that already holds the username is never built on: it is answered `AlreadyApplied` with its subscription's domain, or with none, for the host to adopt or refuse. A refused subscription removes the customer this call made. |
 | Suspend and unsuspend | Disables or re-enables the customer, which carries its subscription. A customer already as asked is a success. |
 | Terminate | Deletes the customer with its subscription. A customer Plesk positively reports gone is `AlreadyApplied`. |
 | Change package | Looks the plan up by name and switches the subscription to it. A plan Plesk does not have is refused as `PackageUnknown`. |
-| Change password | Sets the password of the panel customer and of the subscription's system user together. |
+| Change password | Sets the password of the panel customer, then of the subscription's system user. A refusal of the first step changed nothing and is answered as a refusal. A refusal of the second step leaves the account half way (Plesk has no call that changes both, and the old password is not known to undo the first), so the call throws as an unfinished operation and the host's retry sets both again. |
 | Single sign-on | Opens a Plesk session bound to the browser's address and returns the session entry link. A missing, loopback or unspecified address is refused, because Plesk would not accept the session. |
 | Test connection | Reads the server statistics with the saved key: version and customer count. |
-| Usage and listing | Answer `NotSupported`; the host stops offering them for Plesk servers. |
+| Usage | Reads the disk in use (the parts Plesk itemises, in bytes), the disk quota and the traffic quota of the primary subscription from `webspace.get` with the `disk_usage` and `limits` datasets, and the traffic of the current month (UTC, in plus out, every service) from `webspace.get_traffic`. A quota Plesk reports as unlimited is left out. |
+| Account listing | Reads every subscription of the server with `webspace.get` and an empty filter, and returns them in pages of 100 by ascending subscription id. The cursor is the last id of the page, so subscriptions made or removed between two pages never repeat or skip an account. Plesk cannot page its answer, so each page reads it whole, up to 16 MiB. The reference of an account is its customer's login. |
+| Login details | Answers the customer's login, the domain of its primary subscription, the server's address and the panel's sign-in address. Plesk never reveals a stored password, so none is given. Needs a host that reads the `provisioningPanelLogin` capability (SDK 3.9.0). |
 
 A refusal Plesk gives is an outcome. When Plesk cannot be reached, answers an HTTP error, or answers in a way that leaves the state of the account open, the operation throws and the host retries it. Plesk's own text, logins, domains and keys never reach a result, a log line or an exception message.
+
+## More than one subscription
+
+A service owns one subscription, made at create. When a customer holds more than one (an operator added one in Plesk), the plugin treats the one with the lowest id, the oldest, as the service's: login details, usage and the `AlreadyApplied` answer of a repeated create all read it.
+
+## Error codes
+
+The codes the plugin acts on are checked against the code tables of the Plesk XML API documentation: `1007` (inserted data already exists), `1013` (object does not exist) and `1015` (object owner not found). Plesk also answers `1007` for a prohibited domain name, and the reply does not tell the two apart, so a refusal with that code is never read as "the customer exists": the plugin asks Plesk what the account looks like and answers from that.
+
+## Not in this plugin yet
+
+Reseller accounts, additional domains and aliases, WP Toolkit, SSL certificates, per plan overrides, DNS and mail records, backups and licence information are not implemented: the SDK has no slot for them (product options, client service screens), or they need a Plesk server to verify against. They are tracked in the repository's issues.
 
 ## Server settings
 
@@ -34,7 +48,7 @@ The plugin has no settings of its own. Each Plesk server in Hostpanel carries th
 | Port | The port of the XML API and the panel. Plesk's default `8443` is used when the server has none saved. |
 | Use SSL | `https` or plain `http`; the server's saved choice. |
 | Access hash | The Plesk secret key, sent in the `KEY` header. Create it for the address Hostpanel connects from. |
-| IP address | Preferred address for new subscriptions. It is used only when Plesk lists it, because a node behind NAT knows only its private address. |
+| IP address | Preferred address for new subscriptions. It is used only when Plesk lists it, because a node behind NAT knows only its private address. Otherwise the first shared IPv4 address Plesk lists is used, then the first shared IPv6 address. An exclusive address is never picked on its own. |
 
 ## Servers and services saved by Hostpanel's built-in provider
 
@@ -49,6 +63,8 @@ A Plesk server and its services saved before this plugin keep working with no ch
 The plugin takes the SDK's `IPanelTransport` and sends every request on the client it creates, so the host's address guard, timeouts and no retry rule apply. It never builds its own `HttpClient`.
 
 ## Install
+
+Needs Hostpanel 0.7.0 or later: the plugin calls the transport's per server client (SDK 3.7.0) and declares the login details capability (SDK 3.9.0), which the first host that reads it, 0.7.0, accepts.
 
 1. Download `plesk-<version>.zip` and its `.sha256` file from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk). The signing key id and its public key are published with the download. Check the download first: `sha256sum -c plesk-<version>.zip.sha256`.
 2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:

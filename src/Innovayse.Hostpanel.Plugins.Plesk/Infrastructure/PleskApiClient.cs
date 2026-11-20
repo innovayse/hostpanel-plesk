@@ -37,6 +37,25 @@ internal sealed class PleskApiClient : IPleskApi
     public const int MaxResponseBytes = 1024 * 1024;
 
     /// <summary>
+    /// The most bytes of the reply to the subscription listing, 16 MiB. The reply holds one entry for every subscription
+    /// of the server, a few hundred bytes each, so it grows with the server and the ordinary cap would make a large
+    /// server impossible to list. It stays bounded all the same: a server that answers more is refused.
+    /// </summary>
+    public const int MaxListingResponseBytes = 16 * 1024 * 1024;
+
+    /// <summary>The element a subscription's owner login travels in, in a filter and in the reply.</summary>
+    private const string OwnerLoginElement = "owner-login";
+
+    /// <summary>The element that names the object a Plesk reply is about.</summary>
+    private const string IdElement = "id";
+
+    /// <summary>The limit that caps the disk space of a subscription, in bytes.</summary>
+    private const string DiskSpaceLimit = "disk_space";
+
+    /// <summary>The limit that caps the traffic of a subscription in a month, in bytes.</summary>
+    private const string TrafficLimit = "max_traffic";
+
+    /// <summary>
     /// How long, in seconds, a reply may take to arrive once its headers have. The headers have their own deadline; a
     /// body that stalls would otherwise wait for ever. Replies are small, so a minute is far beyond a healthy one.
     /// </summary>
@@ -56,6 +75,9 @@ internal sealed class PleskApiClient : IPleskApi
 
     /// <summary>The address type Plesk gives an IP every subscription may share.</summary>
     private const string SharedIpType = "shared";
+
+    /// <summary>The address type Plesk gives an IP reserved for one subscription.</summary>
+    private const string ExclusiveIpType = "exclusive";
 
     /// <summary>The hosting type of a subscription with a web space.</summary>
     private const string VirtualHostingType = "vrt_hst";
@@ -139,17 +161,23 @@ internal sealed class PleskApiClient : IPleskApi
     }
 
     /// <inheritdoc/>
-    public async Task<bool> AddCustomerAsync(PleskConnection connection, string login, string password,
+    public async Task<bool> AddCustomerAsync(PleskConnection connection, PleskNewCustomer customer,
         CancellationToken ct)
     {
-        var operation = Customer(
-            "add",
-            new XElement(
-                "gen_info",
-                new XElement("pname", login),
-                new XElement("login", login),
-                new XElement("passwd", password)));
-        return (await SendAsync(connection, operation, ct)).IsSuccess;
+        ArgumentNullException.ThrowIfNull(customer);
+
+        // The order is the schema's: personal name, login, password, then the e-mail address.
+        var info = new XElement(
+            "gen_info",
+            new XElement("pname", customer.DisplayName),
+            new XElement("login", customer.Login),
+            new XElement("passwd", customer.Password));
+        if (customer.Email is not null)
+        {
+            info.Add(new XElement("email", customer.Email));
+        }
+
+        return (await SendAsync(connection, Customer("add", info), ct)).IsSuccess;
     }
 
     /// <inheritdoc/>
@@ -191,21 +219,97 @@ internal sealed class PleskApiClient : IPleskApi
                 : PleskLookup<PleskSubscription>.Unknown;
         }
 
-        if (reply.Result is not { } result)
+        if (ReadSubscriptions(reply) is not { } subscriptions)
         {
             return PleskLookup<PleskSubscription>.Unknown;
         }
 
         // A customer with no subscription is answered "ok" with no id at all.
-        if (result.Element("id")?.Value is not { } idText)
+        if (subscriptions.Count == 0)
         {
             return PleskLookup<PleskSubscription>.NotFound;
         }
 
-        return int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
-            && result.Element("data")?.Element("gen_info")?.Element("name")?.Value is { } domain
+        // The one the service was made with is the oldest of the owner's subscriptions, the lowest id.
+        var (id, result) = subscriptions.OrderBy(s => s.Id).First();
+        return result.Element("data")?.Element("gen_info")?.Element("name")?.Value is { } domain
             ? PleskLookup<PleskSubscription>.Found(new PleskSubscription(id, domain))
             : PleskLookup<PleskSubscription>.Unknown;
+    }
+
+    /// <inheritdoc/>
+    public async Task<PleskLookup<PleskAccountPage>> ListSubscriptionsAsync(PleskConnection connection, int afterId,
+        int pageSize, CancellationToken ct)
+    {
+        // An empty filter selects every subscription the key may see. Plesk cannot page the answer, so each page reads
+        // it whole, within the listing cap, and cuts the page by id, which stays right when subscriptions come and go
+        // between two pages.
+        var operation = new XElement(
+            "webspace",
+            new XElement("get", new XElement("filter"), new XElement("dataset", new XElement("gen_info"))));
+        var reply = await SendAsync(connection, operation, ct, MaxListingResponseBytes);
+        if (!reply.IsSuccess || ReadSubscriptions(reply) is not { } subscriptions)
+        {
+            return PleskLookup<PleskAccountPage>.Unknown;
+        }
+
+        var listed = new List<PleskListedAccount>();
+        foreach (var (id, result) in subscriptions.Where(s => s.Id > afterId).OrderBy(s => s.Id).Take(pageSize + 1))
+        {
+            var info = result.Element("data")?.Element("gen_info");
+            if (info?.Element("name")?.Value is not { } domain
+                || info.Element(OwnerLoginElement)?.Value is not { } owner
+                || !int.TryParse(info.Element("status")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                    out var status))
+            {
+                return PleskLookup<PleskAccountPage>.Unknown;
+            }
+
+            listed.Add(new PleskListedAccount(id, owner, domain, status != (int)PleskCustomerStatus.Active));
+        }
+
+        return PleskLookup<PleskAccountPage>.Found(new PleskAccountPage(listed.Take(pageSize).ToList(),
+            listed.Count > pageSize));
+    }
+
+    /// <inheritdoc/>
+    public async Task<PleskLookup<PleskUsage>> FindUsageAsync(PleskConnection connection, string ownerLogin,
+        DateOnly trafficSince, CancellationToken ct)
+    {
+        var operation = new XElement(
+            "webspace",
+            new XElement(
+                "get",
+                new XElement("filter", new XElement(OwnerLoginElement, ownerLogin)),
+                new XElement("dataset", new XElement("disk_usage"), new XElement("limits"))));
+        var reply = await SendAsync(connection, operation, ct);
+        if (!reply.IsSuccess)
+        {
+            return reply.ErrorCode is PleskErrorCodes.ObjectNotFound or PleskErrorCodes.OwnerNotFound
+                ? PleskLookup<PleskUsage>.NotFound
+                : PleskLookup<PleskUsage>.Unknown;
+        }
+
+        if (ReadSubscriptions(reply) is not { } subscriptions)
+        {
+            return PleskLookup<PleskUsage>.Unknown;
+        }
+
+        if (subscriptions.Count == 0)
+        {
+            return PleskLookup<PleskUsage>.NotFound;
+        }
+
+        var (id, result) = subscriptions.OrderBy(s => s.Id).First();
+        var data = result.Element("data");
+        var traffic = await ReadTrafficAsync(connection, id, trafficSince, ct);
+        return traffic is not { } used
+            ? PleskLookup<PleskUsage>.Unknown
+            : PleskLookup<PleskUsage>.Found(new PleskUsage(
+                ReadDiskUsed(data?.Element("disk_usage")),
+                ReadLimit(data?.Element("limits"), DiskSpaceLimit),
+                used,
+                ReadLimit(data?.Element("limits"), TrafficLimit)));
     }
 
     /// <inheritdoc/>
@@ -301,23 +405,40 @@ internal sealed class PleskApiClient : IPleskApi
             return PleskLookup<string>.Unknown;
         }
 
-        var addresses = reply.Result?
-            .Descendants()
-            .Select(e => (Address: e.Element("ip_address")?.Value, Type: e.Element("type")?.Value))
-            .Where(a => a.Address is not null)
-            .ToList() ?? [];
+        var addresses = reply.Results.SelectMany(r => r.Descendants())
+            .Select(ReadAddress)
+            .OfType<PleskAddress>()
+            .ToList();
 
-        if (preferred is not null && addresses.Exists(a => string.Equals(a.Address, preferred,
-            StringComparison.Ordinal)))
+        return PleskHostingAddresses.Choose(preferred, addresses) is { } chosen
+            ? PleskLookup<string>.Found(chosen)
+            : PleskLookup<string>.NotFound;
+    }
+
+    /// <summary>Reads an address from one element of the address list.</summary>
+    /// <param name="element">An element of the <c>ip</c> reply.</param>
+    /// <returns>The address; null for an element that is not one the plugin acts on.</returns>
+    private static PleskAddress? ReadAddress(XElement element)
+    {
+        return element.Element("ip_address")?.Value is { } address
+            && ReadAddressType(element.Element("type")?.Value) is { } type
+            ? new PleskAddress(address, type)
+            : null;
+    }
+
+    /// <summary>Reads the type of an address as Plesk writes it.</summary>
+    /// <param name="text">The text of the <c>type</c> element.</param>
+    /// <returns>The type, or null for one the plugin does not act on.</returns>
+    private static PleskAddressType? ReadAddressType(string? text)
+    {
+        if (string.Equals(text, SharedIpType, StringComparison.OrdinalIgnoreCase))
         {
-            return PleskLookup<string>.Found(preferred);
+            return PleskAddressType.Shared;
         }
 
-        var shared = addresses
-            .Where(a => string.Equals(a.Type, SharedIpType, StringComparison.OrdinalIgnoreCase))
-            .Select(a => a.Address)
-            .FirstOrDefault();
-        return shared is null ? PleskLookup<string>.NotFound : PleskLookup<string>.Found(shared);
+        return string.Equals(text, ExclusiveIpType, StringComparison.OrdinalIgnoreCase)
+            ? PleskAddressType.Exclusive
+            : null;
     }
 
     /// <inheritdoc/>
@@ -333,6 +454,90 @@ internal sealed class PleskApiClient : IPleskApi
                     "values",
                     new XElement("hosting", new XElement(VirtualHostingType, Property("ftp_password", password))))));
         return (await SendAsync(connection, operation, ct)).IsSuccess;
+    }
+
+    /// <summary>Reads the subscriptions a <c>webspace.get</c> reply is about.</summary>
+    /// <param name="reply">The successful reply.</param>
+    /// <returns>
+    /// Each subscription's id with its result; none when the reply carries no id, which is how Plesk answers an owner
+    /// with no subscription; null when an id is not a number.
+    /// </returns>
+    private static List<(int Id, XElement Result)>? ReadSubscriptions(PleskReply reply)
+    {
+        var subscriptions = new List<(int Id, XElement Result)>();
+        foreach (var result in reply.Results)
+        {
+            if (result.Element(IdElement)?.Value is not { } idText)
+            {
+                continue;
+            }
+
+            if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            {
+                return null;
+            }
+
+            subscriptions.Add((id, result));
+        }
+
+        return subscriptions;
+    }
+
+    /// <summary>Adds up the disk usage Plesk itemises.</summary>
+    /// <param name="usage">The <c>disk_usage</c> element, or null when the reply has none.</param>
+    /// <returns>The total in bytes; null when Plesk reports none.</returns>
+    private static long? ReadDiskUsed(XElement? usage)
+    {
+        var parts = (usage?.Elements() ?? []).Select(e => ReadBytes(e.Value)).OfType<long>().ToList();
+        return parts.Count == 0 ? null : parts.Sum();
+    }
+
+    /// <summary>Reads one resource limit.</summary>
+    /// <param name="limits">The <c>limits</c> element, or null when the reply has none.</param>
+    /// <param name="name">The limit's name.</param>
+    /// <returns>The limit in bytes; null when there is none, it is unlimited (a negative value) or unreadable.</returns>
+    private static long? ReadLimit(XElement? limits, string name)
+    {
+        var limit = limits?.Elements("limit").FirstOrDefault(l => l.Element("name")?.Value == name);
+        return limit?.Element("value")?.Value is { } text && ReadBytes(text) is { } bytes ? bytes : null;
+    }
+
+    /// <summary>Reads a figure Plesk gives in bytes.</summary>
+    /// <param name="text">The element text.</param>
+    /// <returns>The figure; null when it is not a number or is negative, which Plesk writes for "unlimited".</returns>
+    private static long? ReadBytes(string text)
+    {
+        return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0
+            ? bytes
+            : null;
+    }
+
+    /// <summary>Adds up the traffic of a subscription since a day.</summary>
+    /// <param name="connection">The server the subscription is on.</param>
+    /// <param name="subscriptionId">The subscription's id.</param>
+    /// <param name="since">The first day counted; the last is today.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The bytes sent and received over every service; null when Plesk refused.</returns>
+    private async Task<long?> ReadTrafficAsync(PleskConnection connection, int subscriptionId, DateOnly since,
+        CancellationToken ct)
+    {
+        var operation = new XElement(
+            "webspace",
+            new XElement(
+                "get_traffic",
+                new XElement("filter", new XElement(IdElement, subscriptionId)),
+                new XElement("since_date", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+        var reply = await SendAsync(connection, operation, ct);
+        if (!reply.IsSuccess)
+        {
+            return null;
+        }
+
+        // One entry for each day, with the date and then a figure for each direction of each service.
+        return reply.Results
+            .SelectMany(r => r.Elements("traffic"))
+            .SelectMany(day => day.Elements().Where(e => e.Name != "date"))
+            .Sum(e => ReadBytes(e.Value) ?? 0);
     }
 
     /// <summary>Builds a customer operation.</summary>
@@ -386,16 +591,19 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="connection">The server to send it to.</param>
     /// <param name="operation">The operation.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="maxResponseBytes">The most bytes of the reply the client buffers; a listing is allowed more than the
+    /// other operations.</param>
     /// <returns>The reply; a refusal is a reply with its error code.</returns>
     /// <exception cref="PleskApiException">
     /// Plesk could not be reached, answered an HTTP error, answered more than the cap, or answered something that is
     /// not a Plesk reply.
     /// </exception>
-    private async Task<PleskReply> SendAsync(PleskConnection connection, XElement operation, CancellationToken ct)
+    private async Task<PleskReply> SendAsync(PleskConnection connection, XElement operation, CancellationToken ct,
+        int maxResponseBytes = MaxResponseBytes)
     {
         ArgumentNullException.ThrowIfNull(connection);
         var name = OperationName(operation);
-        var reply = PleskPacket.Parse(await ExchangeAsync(connection, operation, name, ct));
+        var reply = PleskPacket.Parse(await ExchangeAsync(connection, operation, name, maxResponseBytes, ct));
         if (reply is null)
         {
             _logger.LogWarning("Plesk {Operation} answered something that is not a Plesk reply.", name);
@@ -414,12 +622,13 @@ internal sealed class PleskApiClient : IPleskApi
     /// <param name="connection">The server to send it to.</param>
     /// <param name="operation">The operation.</param>
     /// <param name="name">The operation's name, for the log lines.</param>
+    /// <param name="maxResponseBytes">The most bytes of the reply the client buffers.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The body of a successful reply.</returns>
     /// <exception cref="PleskApiException">
     /// The request could not be built, got no answer, was answered by another address or with an HTTP error status
     /// (logged here), did not deliver its body within the deadline, or was answered with more than
-    /// <see cref="MaxResponseBytes"/>.
+    /// <paramref name="maxResponseBytes"/>.
     /// </exception>
     /// <remarks>
     /// The packet and the header are built inside the try, so a value that cannot be written (the callers refuse
@@ -429,7 +638,7 @@ internal sealed class PleskApiClient : IPleskApi
     /// come from the server's own scheme, host and port is not read.
     /// </remarks>
     private async Task<string> ExchangeAsync(PleskConnection connection, XElement operation, string name,
-        CancellationToken ct)
+        int maxResponseBytes, CancellationToken ct)
     {
         try
         {
@@ -451,7 +660,7 @@ internal sealed class PleskApiClient : IPleskApi
                 throw PleskApiException.Status((int)response.StatusCode, refusedKey);
             }
 
-            var body = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, _bodyTimeout, ct);
+            var body = await _pluginHttp.ReadBoundedAsync(response, maxResponseBytes, _bodyTimeout, ct);
 
             // UTF-8 whatever charset the response header names: the XML API's packets are UTF-8, a header that
             // disagrees would misread the bytes, and a byte order mark still wins.

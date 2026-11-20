@@ -66,4 +66,16 @@ public sealed class PleskRecordsTests
         ((int)PleskCustomerStatus.Active).Should().Be(0);
         ((int)PleskCustomerStatus.DisabledByAdmin).Should().Be(16);
     }
+
+    /// <summary>The printed form of a new customer shows neither the password nor the client's name and address.</summary>
+    [Fact]
+    public void NewCustomer_PrintsWithoutThePasswordTheNameOrTheAddress()
+    {
+        var text = new PleskNewCustomer("owner", "super-secret-pass", "A Client", "client@example.com").ToString();
+
+        text.Should().Contain("owner")
+            .And.NotContain("super-secret-pass")
+            .And.NotContain("A Client")
+            .And.NotContain("client@example.com");
+    }
 }

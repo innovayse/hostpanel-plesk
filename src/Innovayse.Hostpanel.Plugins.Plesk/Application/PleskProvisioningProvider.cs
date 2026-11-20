@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Plesk.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Plesk.Domain;
 using Innovayse.Hostpanel.Plugins.Plesk.Domain.Enums;
@@ -13,8 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 
 /// <summary>
 /// Plesk as a hosting control panel plugin. This is the entry point named in <c>plugin.json</c>: it holds the account
-/// operations of <see cref="IProvisioningPanelPlugin"/> against <see cref="IPleskApi"/> and is the one place that
-/// composes the Infrastructure client, since the host builds the plugin from its configuration and the transport.
+/// operations of <see cref="IProvisioningPanelPlugin"/> and the login details of
+/// <see cref="IProvisioningPanelLoginPlugin"/> against <see cref="IPleskApi"/>, and is the one place that composes the
+/// Infrastructure client, since the host builds the plugin from its configuration and the transport.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,7 +51,7 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// denied credentials), and a single sign-on address no browser can have (the SDK has no reason for it).
 /// </para>
 /// </remarks>
-public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "plesk";
@@ -62,8 +65,17 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// </summary>
     private const PanelRefusalReason UnexplainedRefusal = PanelRefusalReason.Other;
 
+    /// <summary>
+    /// How many subscriptions one page of the account listing holds. Plesk cannot page its answer, so the page bounds
+    /// what the host receives and reconciles at once, not what the plugin reads.
+    /// </summary>
+    private const int ListPageSize = 100;
+
     /// <summary>The Plesk XML API port.</summary>
     private readonly IPleskApi _api;
+
+    /// <summary>The clock the usage reads take their moment from.</summary>
+    private readonly TimeProvider _clock;
 
     /// <summary>Initializes the plugin; called by the plugin activator via ActivatorUtilities.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings; Plesk has none of its
@@ -74,9 +86,24 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// creates.</param>
     public PleskProvisioningProvider(IConfiguration configuration, ILogger<PleskProvisioningProvider> logger,
         IPanelTransport transport)
+        : this(configuration, logger, transport, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Initializes the plugin with a clock; the tests give it a fixed one.</summary>
+    /// <param name="configuration">Composed configuration carrying the integration settings; Plesk has none of its
+    /// own.</param>
+    /// <param name="logger">Records each operation by service id or account reference, never by domain or panel
+    /// text.</param>
+    /// <param name="transport">The host's door to the network; every request to Plesk is sent on a client it
+    /// creates.</param>
+    /// <param name="clock">The clock the usage reads take their moment from.</param>
+    internal PleskProvisioningProvider(IConfiguration configuration, ILogger<PleskProvisioningProvider> logger,
+        IPanelTransport transport, TimeProvider clock)
         : base(PluginId, configuration, logger)
     {
         _api = new PleskApiClient(transport, Logger);
+        _clock = clock;
     }
 
     /// <summary>Creates the customer and its subscription for a service.</summary>
@@ -126,7 +153,7 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             return PanelCreateResult.Refused(UnexplainedRefusal);
         }
 
-        if (!await _api.AddCustomerAsync(connection, context.Username, context.Password, ct))
+        if (!await _api.AddCustomerAsync(connection, CustomerOf(context), ct))
         {
             return await ReportExistingCustomerAsync(connection, context, ct);
         }
@@ -270,10 +297,15 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="context">The server, the account and the new password.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, NotFound or Refused.</returns>
+    /// <exception cref="PleskApiException">
+    /// The panel password changed and the system user's did not: the change is unfinished, not refused.
+    /// </exception>
     /// <remarks>
     /// The account is created with one password for both, so both change together; otherwise FTP and SSH would keep a
-    /// password the client can no longer see anywhere. A repeat sets both again, so a partial change is finished by the
-    /// retry.
+    /// password the client can no longer see anywhere. Plesk has no call that changes both, and the old password is
+    /// not known, so the first step cannot be undone. A refusal of the first step changed nothing and is answered as
+    /// one. A refusal of the second step leaves the account half way, so it is thrown as an unfinished operation: the
+    /// host retries, and a repeat sets both again.
     /// </remarks>
     public async Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
     {
@@ -296,8 +328,11 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
 
         if (!await _api.SetSystemUserPasswordAsync(connection, login, context.NewPassword, ct))
         {
-            Logger.LogWarning("Plesk refused the system user password change for {User}.", login);
-            return PanelActionResult.Refused(UnexplainedRefusal);
+            // The panel password has changed and the system user's has not, so the account is half way: a refusal would
+            // tell the host nothing changed and it would stop. The operation is unfinished, and the retry sets both
+            // again (the first step is safe to repeat).
+            Logger.LogWarning("Plesk changed the password of {User} but refused the system user password.", login);
+            throw PleskApiException.Undecided();
         }
 
         Logger.LogInformation("Plesk password changed for {User}.", login);
@@ -353,14 +388,38 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         return PanelSsoResult.Issued($"{connection.BaseUrl}{SessionEntryPath}{Uri.EscapeDataString(sessionId)}");
     }
 
-    /// <summary>Reports the resource figures of an account. Plesk is not asked for them yet.</summary>
+    /// <summary>Reports the disk and traffic figures of an account's primary subscription.</summary>
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Always NotSupported, so the host stops offering the feature for Plesk servers.</returns>
-    public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
+    /// <returns>
+    /// The disk in use and its quota, and the traffic of the current month (UTC) and its quota; a quota is absent when
+    /// the subscription has none. NotFound when Plesk holds no subscription for the account.
+    /// </returns>
+    /// <exception cref="PleskApiException">Plesk's answer does not say what the subscription uses.</exception>
+    public async Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Task.FromResult(PanelUsageResult.NotSupported());
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelUsageResult.Refused(UnexplainedRefusal);
+        }
+
+        var now = _clock.GetUtcNow();
+        var usage = await _api.FindUsageAsync(connection, AccountOf(context.Service), PleskTrafficPeriod.StartOf(now),
+            ct);
+        if (usage.Value is { } figures)
+        {
+            return PanelUsageResult.Read(new PanelUsage(
+                figures.DiskUsedBytes,
+                figures.DiskLimitBytes,
+                figures.TrafficUsedBytes,
+                figures.TrafficLimitBytes,
+                now));
+        }
+
+        return usage.Outcome is PleskLookupOutcome.NotFound
+            ? PanelUsageResult.NotFound()
+            : throw PleskApiException.Undecided();
     }
 
     /// <summary>Checks that the saved key reaches the Plesk server, and reads its version and customer count.</summary>
@@ -400,14 +459,76 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
     }
 
-    /// <summary>Lists the accounts Plesk holds. Plesk is not asked for them yet.</summary>
+    /// <summary>Lists the subscriptions Plesk holds, one page at a time, so the host can reconcile its services.</summary>
     /// <param name="context">The server and the cursor of the page wanted.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Always NotSupported, so the host does not reconcile Plesk servers.</returns>
-    public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
+    /// <returns>
+    /// A page of accounts by ascending subscription id, each with its customer's login as the reference, its domain and
+    /// whether it is suspended, and the cursor of the next page (the last id) unless this is the last page. Refused
+    /// when the cursor is not one this plugin returned.
+    /// </returns>
+    /// <exception cref="PleskApiException">Plesk's answer could not be read as a list of subscriptions.</exception>
+    public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Task.FromResult(PanelAccountListResult.NotSupported());
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return PanelAccountListResult.Refused(UnexplainedRefusal);
+        }
+
+        var afterId = 0;
+        if (context.Cursor is not null
+            && !int.TryParse(context.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out afterId))
+        {
+            return PanelAccountListResult.Refused(UnexplainedRefusal);
+        }
+
+        var lookup = await _api.ListSubscriptionsAsync(connection, afterId, ListPageSize, ct);
+        if (lookup.Value is not { } page)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        var accounts = page.Accounts
+            .Select(a => new PanelAccount(a.OwnerLogin, a.Domain,
+                a.IsSuspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active, null, connection.BaseUrl))
+            .ToList();
+        var next = page.HasMore ? page.Accounts[^1].Id.ToString(CultureInfo.InvariantCulture) : null;
+        return PanelAccountListResult.Page(accounts, next);
+    }
+
+    /// <summary>Reads how the client signs in to Plesk for an account.</summary>
+    /// <param name="context">The server and the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The customer's login, the domain of its primary subscription (none when it has none), the server's address and
+    /// the panel's sign-in address; NotFound when Plesk positively holds no such customer. The password is never
+    /// revealed: Plesk stores none that can be read.
+    /// </returns>
+    /// <exception cref="PleskApiException">Plesk's answer does not say whether the customer exists.</exception>
+    public async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(UnexplainedRefusal);
+        }
+
+        var login = AccountOf(context.Service);
+        if (await FindCustomerAsync(connection, login, ct) is null)
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+        }
+
+        var subscription = await _api.FindSubscriptionAsync(connection, login, ct);
+        if (subscription.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        return ValueResult<PanelLoginDetails, PanelRefusalReason>.Done(new PanelLoginDetails(
+            login, null, subscription.Value?.Domain, context.Server.IpAddress, connection.BaseUrl));
     }
 
     /// <summary>Finds the reason a create's values cannot be sent to Plesk at all.</summary>
@@ -434,6 +555,24 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
 
         return PleskInputRules.IsSendable(context.Package.Name) ? null : PanelRefusalReason.PackageUnknown;
+    }
+
+    /// <summary>Builds the customer a create makes, with the client's name and address when the host gave them.</summary>
+    /// <param name="context">The create.</param>
+    /// <returns>
+    /// The customer. A client name or address Plesk cannot carry (blank, or with a character the packet cannot hold) is
+    /// left out rather than refusing the order: the name falls back to the login, which Plesk requires something for,
+    /// and the address is simply not sent.
+    /// </returns>
+    private static PleskNewCustomer CustomerOf(PanelCreateAccountContext context)
+    {
+        var name = context.Client.Name;
+        var email = context.Client.Email;
+        return new PleskNewCustomer(
+            context.Username,
+            context.Password,
+            !string.IsNullOrWhiteSpace(name) && PleskInputRules.IsSendable(name) ? name.Trim() : context.Username,
+            !string.IsNullOrWhiteSpace(email) && PleskInputRules.IsSendable(email) ? email.Trim() : null);
     }
 
     /// <summary>Reads the customer login of a service: the provisioning reference the create returned.</summary>

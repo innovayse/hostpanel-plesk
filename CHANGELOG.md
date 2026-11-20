@@ -5,11 +5,37 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
 ### Added
 
+- Usage: the disk in use and the disk and traffic quotas are read from `webspace.get` (`disk_usage` and `limits`), and
+  the traffic of the current month from `webspace.get_traffic`, so the host can show and bill them. A quota Plesk reports
+  as unlimited is left out.
+- Account listing: every subscription of the server is listed in pages of 100 by ascending subscription id, with the
+  customer's login as the reference, the domain and whether it is suspended, so the host can reconcile its services.
+- Login details: the plugin implements `IProvisioningPanelLoginPlugin` and declares the `provisioningPanelLogin`
+  capability. The client is shown the login, the domain, the server's address and the panel's sign-in address.
+- The customer made at create carries the client's name and e-mail address, so Plesk notices and password resets reach the
+  client. The login stands in for a missing name, and a name or address Plesk cannot carry is left out.
 - Tests and a README section pin that servers and services saved by Hostpanel's built-in provider keep working: the key
   is read from the access hash only, a server with no saved port is reached on 8443, and the provisioning reference is
   the bare login the built-in provider stored.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.10.0, because the login details contract came with 3.9.0.
+- `minHostVersion` is 0.7.0 (it was 0.4.0). The plugin calls `IPanelTransport.CreateClient(PanelServerConnection)`, which
+  needs SDK 3.7.0 and so a host of 0.5.0 or later, and it declares a capability only a host of 0.7.0 accepts. On an older
+  host the call failed with a missing method. A test pins the value.
+- A refusal of the system user password after the panel password changed is now an unfinished operation, so the host
+  retries and sets both again. It was answered as a refusal, which left the two passwords different and the host stopped.
+- The choice of the address a new subscription is hosted on is a rule of the Domain: the address staff entered when Plesk
+  lists it, otherwise the first shared IPv4 address, then the first shared IPv6 address. An exclusive address is never
+  picked on its own.
+- When a customer owns more than one subscription, the one with the lowest id is the service's. A test pins it.
+- The error codes 1007, 1013 and 1015 are checked against the Plesk XML API documentation, and their explanation says why
+  a refusal with 1007 is still settled by asking Plesk what the account looks like.
 
 ## [1.0.1] - 2026-11-12
 

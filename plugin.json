@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "plesk",
   "name": "Plesk",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Creates and runs hosting accounts on Plesk servers through the Plesk XML API.",
   "type": "Provisioning",
@@ -13,14 +13,15 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Plesk.Application.PleskProvisioningProvider",
   "sdkVersion": "1.0",
   "license": "AGPL-3.0",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.7.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-plesk#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-plesk/issues",
   "showInIntegrations": true,
   "integrationsCategory": "Hosting / Provisioning",
   "capabilities": [
-    "provisioningPanel"
+    "provisioningPanel",
+    "provisioningPanelLogin"
   ],
   "serverModules": [
     "plesk"
