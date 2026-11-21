@@ -65,6 +65,12 @@ public sealed class PleskConnectionsTests
     [InlineData(" ", null, "test-key")]
     [InlineData("plesk.example.com/evil", null, "test-key")]
     [InlineData("user@plesk.example.com", null, "test-key")]
+    [InlineData("plesk.example.com%2e", null, "test-key")]
+    [InlineData("plesk.example.com%20", null, "test-key")]
+    [InlineData("plesk.example.com\t", null, "test-key")]
+    [InlineData("plesk.example.com?x=1", null, "test-key")]
+    [InlineData("user:pass@plesk.example.com", null, "test-key")]
+    [InlineData("plesk.example.com", -1, "test-key")]
     [InlineData("plesk.example.com", 0, "test-key")]
     [InlineData("plesk.example.com", 70000, "test-key")]
     public void From_MakesNoConnection_WhenTheServerCannotBeAddressed(string hostname, int? port, string? key)

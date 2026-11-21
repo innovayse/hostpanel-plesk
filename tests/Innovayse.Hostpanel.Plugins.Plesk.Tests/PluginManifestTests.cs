@@ -179,15 +179,15 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login capability (SDK
-    /// 3.9.0), so it needs a host that ships the SDK that reads both: 0.7.0, the first host release that knows the
-    /// capability. An older host would throw <see cref="MissingMethodException"/> or refuse the manifest.
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0), builds the server address with
+    /// <c>PanelServerAddress</c> (SDK 3.11.0), and declares the login capability (SDK 3.9.0), so it needs a host that
+    /// ships the SDK that has all three: 0.8.0, the first host release that ships SDK 3.11.0. An older host would throw <see cref="MissingMethodException"/> or refuse the manifest.
     /// </summary>
     [Fact]
     public void Manifest_RequiresTheFirstHostThatReadsTheDeclaredCapabilities()
     {
         var manifest = ReadManifest();
 
-        manifest.MinHostVersion.Should().Be("0.7.0");
+        manifest.MinHostVersion.Should().Be("0.8.0");
     }
 }

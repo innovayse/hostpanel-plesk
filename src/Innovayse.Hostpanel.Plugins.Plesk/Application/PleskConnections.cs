@@ -12,9 +12,6 @@ public static class PleskConnections
     /// <summary>The port Plesk answers both its XML API and its panel on when the server has none saved.</summary>
     public const int DefaultPort = 8443;
 
-    /// <summary>The highest valid TCP port.</summary>
-    private const int MaxPort = 65535;
-
     /// <summary>Builds the connection for a server.</summary>
     /// <param name="server">The server, with the credentials the host stores for it; the Plesk API key is its access
     /// hash.</param>
@@ -26,21 +23,19 @@ public static class PleskConnections
     public static PleskConnection? From(PanelServerConnection server)
     {
         ArgumentNullException.ThrowIfNull(server);
-        if (string.IsNullOrWhiteSpace(server.AccessHash) || string.IsNullOrWhiteSpace(server.Hostname)
-            || !PleskInputRules.IsSendable(server.AccessHash))
+        if (string.IsNullOrWhiteSpace(server.AccessHash) || !PleskInputRules.IsSendable(server.AccessHash))
         {
             return null;
         }
 
-        var port = server.Port ?? DefaultPort;
-        if (port is < 1 or > MaxPort || Uri.CheckHostName(server.Hostname) == UriHostNameType.Unknown)
+        // The scheme, the port, the IPv6 brackets and the refusal of a host name that is not one all come from the SDK.
+        try
+        {
+            return new PleskConnection(PanelServerAddress.BaseUrl(server, DefaultPort), server.AccessHash, server);
+        }
+        catch (ArgumentException)
         {
             return null;
         }
-
-        // The builder writes an IPv6 literal in brackets and keeps a path or a user name out of the host.
-        var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-        var address = new UriBuilder(scheme, server.Hostname, port).Uri.GetLeftPart(UriPartial.Authority);
-        return new PleskConnection(address, server.AccessHash, server);
     }
 }

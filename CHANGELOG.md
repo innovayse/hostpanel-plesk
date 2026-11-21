@@ -5,6 +5,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+### Changed
+
+- The plugin is built on Hostpanel.Sdk 3.11.0.
+- The address of the server is built by the SDK's `PanelServerAddress` and no longer by a copy in `PleskConnections`. The
+  default port stays 8443, and a host name that carries a path, a query, credentials, a percent sign or white space still
+  gives no connection, so nothing is sent.
+- `minHostVersion` is now 0.8.0, the first host release that ships Hostpanel.Sdk 3.11.0. The plugin calls `PanelServerAddress`, which is new in 3.11.0, and an older host does not have it, so the call would fail there with a missing type error.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added
