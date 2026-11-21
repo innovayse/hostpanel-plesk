@@ -73,8 +73,12 @@ public sealed class FakePleskServer : RecordingHandler
                 return PleskReplies.ServerStat.Replace("<clients>42</clients>",
                     $"<clients>{_customers.Count}</clients>");
             case "service-plan.get":
-                return verb.Element("filter")?.Element("name")?.Value == PlanName ? PleskReplies.PlanFound
-                    : PleskReplies.NoSuchPlan;
+                return filter?.Element("name")?.Value switch
+                {
+                    null => PleskReplies.PlanList,
+                    PlanName => PleskReplies.PlanFound,
+                    _ => PleskReplies.NoSuchPlan,
+                };
             case "customer.add":
                 return AddCustomer(verb.Element("gen_info")!.Element("login")!.Value);
             case "customer.get":

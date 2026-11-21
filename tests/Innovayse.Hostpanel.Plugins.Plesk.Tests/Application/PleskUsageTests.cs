@@ -127,4 +127,23 @@ public sealed class PleskUsageTests
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
         harness.Handler.Requests.Should().BeEmpty();
     }
+
+    /// <summary>
+    /// The quotas of mailboxes, databases and domains are read from the limits dataset already asked for; an unlimited
+    /// one is absent, and no count in use is reported, since Plesk gives none in that answer.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Usage_ReportsTheMailboxDatabaseAndDomainQuotas_AndNoCountInUse()
+    {
+        var harness = PleskHarness.ScriptedAt(Now, PleskReplies.SubscriptionUsageWithCounts, PleskReplies.NoTraffic);
+
+        var result = await harness.Plugin.GetUsageAsync(PleskHarness.Account(), CancellationToken.None);
+
+        result.Usage.Should().Be(new PanelUsage(3, null, 0, null, Now)
+        {
+            MailboxesLimit = 10,
+            DomainsLimit = 4,
+        });
+    }
 }

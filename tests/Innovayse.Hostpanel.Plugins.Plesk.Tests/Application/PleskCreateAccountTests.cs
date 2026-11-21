@@ -412,4 +412,29 @@ public sealed class PleskCreateAccountTests
             m.Contains("Incorrect name") || m.Contains("example.com") || m.Contains(PleskHarness.Password)
                 || m.Contains(PleskHarness.Key));
     }
+
+    /// <summary>
+    /// A reseller create is refused and nothing is sent: the plugin has no reseller accounts, and an ordinary customer
+    /// made in its place would be the wrong kind of account.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_IsRefused_AndSendsNothing_ForAResellerAccount()
+    {
+        await AssertRefusedUnsentAsync(
+            PleskHarness.Create() with { Level = PanelAccountLevel.Reseller }, PanelRefusalReason.Other);
+    }
+
+    /// <summary>An explicit user level is an ordinary account, made like one with no level.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Create_MakesAnOrdinaryAccount_ForTheUserLevel()
+    {
+        var harness = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.CustomerOk, PleskReplies.SubscriptionOk);
+        var context = PleskHarness.Create() with { Level = PanelAccountLevel.User };
+
+        var result = await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+    }
 }

@@ -68,16 +68,20 @@ public sealed class PluginManifestTests
         entry!.IsPublic.Should().BeTrue();
         typeof(IProvisioningPlugin).IsAssignableFrom(entry).Should().BeTrue();
         typeof(IProvisioningPanelPlugin).IsAssignableFrom(entry).Should().BeTrue();
+        typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(entry).Should().BeTrue();
+        typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(entry).Should().BeTrue();
     }
 
     /// <summary>The manifest lists the capabilities the class implements, and the list agrees with the code.</summary>
     [Fact]
-    public void Manifest_ListsTheProvisioningPanelAndLoginCapabilities()
+    public void Manifest_ListsTheProvisioningPanelLoginAndPackagesCapabilities()
     {
         var manifest = ReadManifest();
 
         manifest.Capabilities.Should().Equal(
-            PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin);
+            PluginCapabilities.ProvisioningPanel,
+            PluginCapabilities.ProvisioningPanelLogin,
+            PluginCapabilities.ProvisioningPanelPackages);
     }
 
     /// <summary>

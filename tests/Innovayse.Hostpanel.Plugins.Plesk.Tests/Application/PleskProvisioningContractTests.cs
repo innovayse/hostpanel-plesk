@@ -153,4 +153,16 @@ public sealed class PleskProvisioningContractTests
         harness.Logger.Messages.Should().NotContain(m => m.Contains(PleskHarness.Password)
             || m.Contains(FakePleskServer.ValidKey));
     }
+
+    /// <summary>The package listing is well formed: named once each, with no negative limit.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Packages_AreWellFormed()
+    {
+        var harness = new PleskHarness(new FakePleskServer());
+
+        var packages = await ProvisioningContract.AssertPackagesAreWellFormedAsync(harness.Plugin, Server());
+
+        packages.Should().HaveCount(3);
+    }
 }

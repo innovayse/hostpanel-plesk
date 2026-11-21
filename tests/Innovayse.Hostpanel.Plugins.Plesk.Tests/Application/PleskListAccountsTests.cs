@@ -181,4 +181,34 @@ public sealed class PleskListAccountsTests
 
         accounts.Should().HaveCount(3);
     }
+
+    /// <summary>The reseller level is refused and nothing is sent: only ordinary accounts are listed.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task List_IsRefused_AndSendsNothing_ForTheResellerLevel()
+    {
+        var harness = PleskHarness.Scripted();
+
+        var result = await harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(PleskHarness.Server(), null) { Level = PanelAccountLevel.Reseller },
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        harness.Handler.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>The user level lists the ordinary accounts, like no level.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task List_ListsTheAccounts_ForTheUserLevel()
+    {
+        var harness = PleskHarness.Scripted(PleskReplies.SubscriptionList);
+
+        var result = await harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(PleskHarness.Server(), null) { Level = PanelAccountLevel.User },
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.Accounts.Should().HaveCount(3);
+    }
 }

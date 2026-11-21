@@ -37,9 +37,10 @@ internal sealed class PleskApiClient : IPleskApi
     public const int MaxResponseBytes = 1024 * 1024;
 
     /// <summary>
-    /// The most bytes of the reply to the subscription listing, 16 MiB. The reply holds one entry for every subscription
-    /// of the server, a few hundred bytes each, so it grows with the server and the ordinary cap would make a large
-    /// server impossible to list. It stays bounded all the same: a server that answers more is refused.
+    /// The most bytes of the reply to the subscription listing and to the plan listing, 16 MiB. The reply holds one
+    /// entry for every subscription (a few hundred bytes each) or every service plan (a few kilobytes each) of the
+    /// server, so it grows with the server and the ordinary cap would make a large server impossible to list. It stays
+    /// bounded all the same: a server that answers more is refused.
     /// </summary>
     public const int MaxListingResponseBytes = 16 * 1024 * 1024;
 
@@ -54,6 +55,15 @@ internal sealed class PleskApiClient : IPleskApi
 
     /// <summary>The limit that caps the traffic of a subscription in a month, in bytes.</summary>
     private const string TrafficLimit = "max_traffic";
+
+    /// <summary>The limit that caps the mailboxes of a subscription.</summary>
+    private const string MailboxesLimit = "max_box";
+
+    /// <summary>The limit that caps the databases of a subscription.</summary>
+    private const string DatabasesLimit = "max_db";
+
+    /// <summary>The limit that caps the domains (sites) of a subscription.</summary>
+    private const string SitesLimit = "max_site";
 
     /// <summary>
     /// How long, in seconds, a reply may take to arrive once its headers have. The headers have their own deadline; a
@@ -307,9 +317,8 @@ internal sealed class PleskApiClient : IPleskApi
             ? PleskLookup<PleskUsage>.Unknown
             : PleskLookup<PleskUsage>.Found(new PleskUsage(
                 ReadDiskUsed(data?.Element("disk_usage")),
-                ReadLimit(data?.Element("limits"), DiskSpaceLimit),
                 used,
-                ReadLimit(data?.Element("limits"), TrafficLimit)));
+                ReadLimits(data?.Element("limits"))));
     }
 
     /// <inheritdoc/>
@@ -337,6 +346,27 @@ internal sealed class PleskApiClient : IPleskApi
                 new XElement("plan-name", subscription.PlanName)));
         var reply = await SendAsync(connection, operation, ct);
         return new PleskCommandResult(reply.IsSuccess, reply.ErrorCode);
+    }
+
+    /// <inheritdoc/>
+    public async Task<PleskLookup<IReadOnlyList<PleskPlan>>> ListPlansAsync(PleskConnection connection,
+        CancellationToken ct)
+    {
+        // An empty filter selects every plan of the key's owner. The limits come with the plan: the operation cannot
+        // be asked for a group of settings.
+        var operation = new XElement("service-plan", new XElement("get", new XElement("filter")));
+        var reply = await SendAsync(connection, operation, ct, MaxListingResponseBytes);
+        if (!reply.IsSuccess)
+        {
+            return PleskLookup<IReadOnlyList<PleskPlan>>.Unknown;
+        }
+
+        // A server with no plan is answered "ok" with a result that names none.
+        var plans = reply.Results
+            .Where(r => r.Element("name") is not null)
+            .Select(r => new PleskPlan(r.Element("name")!.Value, ReadLimits(r.Element("limits"))))
+            .ToList();
+        return PleskLookup<IReadOnlyList<PleskPlan>>.Found(plans);
     }
 
     /// <inheritdoc/>
@@ -492,17 +522,44 @@ internal sealed class PleskApiClient : IPleskApi
         return parts.Count == 0 ? null : parts.Sum();
     }
 
+    /// <summary>Reads the limits the plugin reports.</summary>
+    /// <param name="limits">The <c>limits</c> element, or null when the reply has none.</param>
+    /// <returns>The limits; each one is null when there is none, it is unlimited or it is unreadable.</returns>
+    private static PleskLimits ReadLimits(XElement? limits)
+    {
+        return new PleskLimits(
+            ReadLimit(limits, DiskSpaceLimit),
+            ReadLimit(limits, TrafficLimit),
+            ReadCount(limits, MailboxesLimit),
+            ReadCount(limits, DatabasesLimit),
+            ReadCount(limits, SitesLimit));
+    }
+
+    /// <summary>Reads one resource limit that counts things.</summary>
+    /// <param name="limits">The <c>limits</c> element, or null when the reply has none.</param>
+    /// <param name="name">The limit's name.</param>
+    /// <returns>
+    /// The limit; null when there is none, it is unlimited (a negative value), unreadable or too large.
+    /// </returns>
+    private static int? ReadCount(XElement? limits, string name)
+    {
+        return ReadLimit(limits, name) is { } count and <= int.MaxValue ? (int)count : null;
+    }
+
     /// <summary>Reads one resource limit.</summary>
     /// <param name="limits">The <c>limits</c> element, or null when the reply has none.</param>
     /// <param name="name">The limit's name.</param>
-    /// <returns>The limit in bytes; null when there is none, it is unlimited (a negative value) or unreadable.</returns>
+    /// <returns>
+    /// The limit, in bytes for a size and in units for a count; null when there is none, it is unlimited (a negative
+    /// value) or unreadable.
+    /// </returns>
     private static long? ReadLimit(XElement? limits, string name)
     {
         var limit = limits?.Elements("limit").FirstOrDefault(l => l.Element("name")?.Value == name);
         return limit?.Element("value")?.Value is { } text && ReadBytes(text) is { } bytes ? bytes : null;
     }
 
-    /// <summary>Reads a figure Plesk gives in bytes.</summary>
+    /// <summary>Reads a non negative whole figure of Plesk, a size in bytes or a count.</summary>
     /// <param name="text">The element text.</param>
     /// <returns>The figure; null when it is not a number or is negative, which Plesk writes for "unlimited".</returns>
     private static long? ReadBytes(string text)
