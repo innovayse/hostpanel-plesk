@@ -15,9 +15,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 
 /// <summary>
 /// Plesk as a hosting control panel plugin. This is the entry point named in <c>plugin.json</c>: it holds the account
-/// operations of <see cref="IProvisioningPanelPlugin"/> and the login details of
-/// <see cref="IProvisioningPanelLoginPlugin"/> against <see cref="IPleskApi"/>, and is the one place that composes the
-/// Infrastructure client, since the host builds the plugin from its configuration and the transport.
+/// operations of <see cref="IProvisioningPanelPlugin"/>, the login details of
+/// <see cref="IProvisioningPanelLoginPlugin"/> and the package listing of
+/// <see cref="IProvisioningPanelPackagesPlugin"/> against <see cref="IPleskApi"/>, and is the one place that
+/// composes the Infrastructure client, since the host builds the plugin from its configuration and the transport.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -51,13 +52,20 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// denied credentials), and a single sign-on address no browser can have (the SDK has no reason for it).
 /// </para>
 /// </remarks>
-public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
+public sealed class PleskProvisioningProvider
+    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "plesk";
 
     /// <summary>The panel page that enters a session opened over the API, followed by its id.</summary>
     private const string SessionEntryPath = "/enterprise/rsession_init.php?PLESKSESSID=";
+
+    /// <summary>
+    /// The parameter of the session entry page that names the panel page to open after the sign in. Since Plesk 12.5 it
+    /// takes a path inside the panel.
+    /// </summary>
+    private const string RedirectParameter = "&success_redirect_url=";
 
     /// <summary>
     /// The reason given for every refusal the plugin has no explanation for (see the remarks of the class): the SDK's
@@ -111,7 +119,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// Created with the username as the reference; AlreadyApplied when a customer with the username is already there,
-    /// with its subscription's domain (or none) for the host to judge; Refused otherwise.
+    /// with its subscription's domain (or none) for the host to judge; Refused otherwise, and always for a reseller
+    /// account, which the customer packets of the plugin cannot make.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -132,6 +141,15 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
         {
+            return PanelCreateResult.Refused(UnexplainedRefusal);
+        }
+
+        if (context.Level is PanelAccountLevel.Reseller)
+        {
+            // The plugin has no reseller accounts, and a customer made in their place would hand the client the wrong
+            // kind of account, so the order is refused.
+            Logger.LogWarning("Plesk provisioning for service {ServiceId} refused: reseller accounts are not " +
+                "supported.", context.Service.ServiceId);
             return PanelCreateResult.Refused(UnexplainedRefusal);
         }
 
@@ -340,7 +358,10 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     }
 
     /// <summary>Opens a Plesk session for the service's customer and returns the link that enters it.</summary>
-    /// <param name="context">The server, the account and the address of the browser that will open the link.</param>
+    /// <param name="context">
+    /// The server, the account, the address of the browser that will open the link and, optionally, the panel page it
+    /// opens on.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The panel's session entry link, e.g.
@@ -349,8 +370,15 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// multicast, reserved or cloud metadata) or Plesk refuses the session.
     /// </returns>
     /// <remarks>
+    /// <para>
     /// Plesk's <c>server.create_session</c> binds the session to the browser's address and refuses it from any other,
     /// so a link issued without that address could not work and is never issued.
+    /// </para>
+    /// <para>
+    /// A target path that <see cref="PleskTargetPath"/> accepts is passed to the session entry page as the page to
+    /// open. One it refuses is ignored and the link opens the landing page, as the SDK asks of a plugin that cannot
+    /// map a target; it never reaches Plesk, so it cannot lead the browser anywhere but into the panel.
+    /// </para>
     /// </remarks>
     public async Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
@@ -385,15 +413,28 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         }
 
         Logger.LogInformation("Plesk session opened for {User}.", login);
-        return PanelSsoResult.Issued($"{connection.BaseUrl}{SessionEntryPath}{Uri.EscapeDataString(sessionId)}");
+        var link = $"{connection.BaseUrl}{SessionEntryPath}{Uri.EscapeDataString(sessionId)}";
+        if (context.TargetPath is null)
+        {
+            return PanelSsoResult.Issued(link);
+        }
+
+        if (!PleskTargetPath.IsValid(context.TargetPath))
+        {
+            Logger.LogWarning("Plesk SSO for {User} ignored a target path that is not a panel page.", login);
+            return PanelSsoResult.Issued(link);
+        }
+
+        return PanelSsoResult.Issued($"{link}{RedirectParameter}{Uri.EscapeDataString(context.TargetPath)}");
     }
 
-    /// <summary>Reports the disk and traffic figures of an account's primary subscription.</summary>
+    /// <summary>Reports the disk, traffic and quota figures of an account's primary subscription.</summary>
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The disk in use and its quota, and the traffic of the current month (UTC) and its quota; a quota is absent when
-    /// the subscription has none. NotFound when Plesk holds no subscription for the account.
+    /// the subscription has none, and the quotas of mailboxes, databases and domains. No count in use is reported:
+    /// Plesk gives none in the answer the plugin reads. NotFound when Plesk holds no subscription for the account.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer does not say what the subscription uses.</exception>
     public async Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
@@ -411,10 +452,15 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         {
             return PanelUsageResult.Read(new PanelUsage(
                 figures.DiskUsedBytes,
-                figures.DiskLimitBytes,
+                figures.Limits.DiskBytes,
                 figures.TrafficUsedBytes,
-                figures.TrafficLimitBytes,
-                now));
+                figures.Limits.TrafficBytes,
+                now)
+            {
+                MailboxesLimit = figures.Limits.Mailboxes,
+                DatabasesLimit = figures.Limits.Databases,
+                DomainsLimit = figures.Limits.Sites,
+            });
         }
 
         return usage.Outcome is PleskLookupOutcome.NotFound
@@ -465,7 +511,8 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
     /// <returns>
     /// A page of accounts by ascending subscription id, each with its customer's login as the reference, its domain and
     /// whether it is suspended, and the cursor of the next page (the last id) unless this is the last page. Refused
-    /// when the cursor is not one this plugin returned.
+    /// when the cursor is not one this plugin returned, and always for the reseller level, which the plugin does not
+    /// support.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer could not be read as a list of subscriptions.</exception>
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
@@ -473,6 +520,14 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
         {
+            return PanelAccountListResult.Refused(UnexplainedRefusal);
+        }
+
+        if (context.Level is PanelAccountLevel.Reseller)
+        {
+            // Resellers are not listed: listing the customers' subscriptions in their place would give the host
+            // accounts of the wrong kind to reconcile.
+            Logger.LogWarning("Plesk account listing refused: reseller accounts are not supported.");
             return PanelAccountListResult.Refused(UnexplainedRefusal);
         }
 
@@ -495,6 +550,37 @@ public sealed class PleskProvisioningProvider : ProvisioningProviderBase, IProvi
             .ToList();
         var next = page.HasMore ? page.Accounts[^1].Id.ToString(CultureInfo.InvariantCulture) : null;
         return PanelAccountListResult.Page(accounts, next);
+    }
+
+    /// <summary>Lists the service plans of the server, so staff can pick one when they map a product.</summary>
+    /// <param name="context">The server whose plans are wanted.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Each plan with the quotas it sets (disk, traffic, mailboxes, databases and domains; a quota the plan does not
+    /// have is absent, and so is the inode quota, which Plesk does not have); Refused when the server has no usable key
+    /// or address.
+    /// </returns>
+    /// <exception cref="PleskApiException">Plesk's answer could not be read as a list of plans.</exception>
+    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(UnexplainedRefusal);
+        }
+
+        var lookup = await _api.ListPlansAsync(connection, ct);
+        if (lookup.Value is not { } plans)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        IReadOnlyList<PanelPackageDetails> packages = plans
+            .Select(p => new PanelPackageDetails(p.Name, p.Limits.DiskBytes, p.Limits.TrafficBytes, null,
+                p.Limits.Mailboxes, p.Limits.Databases, p.Limits.Sites))
+            .ToList();
+        return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(packages);
     }
 
     /// <summary>Reads how the client signs in to Plesk for an account.</summary>

@@ -5,6 +5,27 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Package listing: the plugin implements `IProvisioningPanelPackagesPlugin` and declares the `provisioningPanelPackages`
+  capability. Staff can pick one of the server's service plans when they map a product, with the disk, traffic, mailbox,
+  database and domain quotas each plan sets. The plans come from `service-plan.get` with an empty filter, which is assumed to return the limits of every plan. A quota that is
+  unlimited or missing is left out, and so is the inode quota, which Plesk does not have.
+- Usage: the mailbox, database and domain quotas of the subscription are reported beside the disk and traffic quotas, read
+  from the `limits` dataset the usage read already asks for, under the limit names `max_box`, `max_db` and `max_site`, which are assumed. No count in use is reported, because Plesk gives none in that
+  answer.
+- Single sign-on opens on the page the host names. A target path that is a path inside the panel is passed to the session
+  entry page as `success_redirect_url`, which Plesk is assumed to accept as a relative path since 12.5 (see the README, assumptions to verify). A target that is not such
+  a path (an address, a double slash, a `..` segment, a backslash or a control character) is ignored and the link opens the
+  landing page, so the target cannot lead the browser out of the panel.
+
+### Changed
+
+- A create for a reseller account is refused, and the reseller level of the account listing is refused, instead of making
+  or listing ordinary customers in their place. Reseller accounts are not implemented yet.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed

@@ -32,6 +32,8 @@ public sealed class PluginContractTests
 
         plugin.Should().BeAssignableTo<IProvisioningPlugin>();
         plugin.Should().BeAssignableTo<IProvisioningPanelPlugin>();
+        plugin.Should().BeAssignableTo<IProvisioningPanelLoginPlugin>();
+        plugin.Should().BeAssignableTo<IProvisioningPanelPackagesPlugin>();
     }
 
     /// <summary>The plugin builds no HTTP client of its own: it asks the transport for one per request.</summary>

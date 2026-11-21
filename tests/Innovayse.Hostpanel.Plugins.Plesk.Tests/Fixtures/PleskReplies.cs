@@ -124,6 +124,37 @@ public static class PleskReplies
             """<status>ok</status><id>4</id><name>Unlimited</name><guid>plan-guid-4</guid></result></get>""" +
             """</service-plan></packet>""";
 
+    /// <summary>
+    /// Every service plan of a server: one with every quota, one with unlimited quotas and a limit that is not a
+    /// number, and one with no limits at all.
+    /// </summary>
+    public const string PlanList =
+        """<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1"><service-plan><get>""" +
+            """<result><status>ok</status><id>1</id><name>Basic</name><guid>g1</guid>""" +
+            """<limits><overuse>block</overuse>""" +
+            """<limit><name>disk_space</name><value>1073741824</value></limit>""" +
+            """<limit><name>max_traffic</name><value>5368709120</value></limit>""" +
+            """<limit><name>max_box</name><value>5</value></limit>""" +
+            """<limit><name>max_db</name><value>2</value></limit>""" +
+            """<limit><name>max_site</name><value>1</value></limit></limits></result>""" +
+            """<result><status>ok</status><id>2</id><name>Unlimited</name><guid>g2</guid><limits>""" +
+            """<limit><name>disk_space</name><value>-1</value></limit>""" +
+            """<limit><name>max_box</name><value>-1</value></limit>""" +
+            """<limit><name>max_db</name><value>many</value></limit></limits></result>""" +
+            """<result><status>ok</status><id>3</id><name>Bare</name><guid>g3</guid></result>""" +
+            """</get></service-plan></packet>""";
+
+    /// <summary>A server that holds no service plan, answered like a server with no subscription.</summary>
+    public const string NoPlans =
+        """<packet><service-plan><get><result><status>ok</status></result></get></service-plan></packet>""";
+
+    /// <summary>The disk and every quota of a subscription, including those that count things.</summary>
+    public const string SubscriptionUsageWithCounts =
+        """<packet><webspace><get><result><status>ok</status><id>3</id><data><disk_usage><httpdocs>3</httpdocs>""" +
+            """</disk_usage><limits><limit><name>max_box</name><value>10</value></limit>""" +
+            """<limit><name>max_db</name><value>-1</value></limit><limit><name>max_site</name><value>4</value>""" +
+            """</limit></limits></data></result></get></webspace></packet>""";
+
     /// <summary>Plesk's answer for a service plan it does not have.</summary>
     public const string NoSuchPlan =
         """<packet><service-plan><get><result><status>error</status><errcode>1013</errcode>""" +

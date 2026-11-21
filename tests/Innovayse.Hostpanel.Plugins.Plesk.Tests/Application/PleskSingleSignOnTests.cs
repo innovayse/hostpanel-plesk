@@ -23,11 +23,12 @@ public sealed class PleskSingleSignOnTests
 
     /// <summary>Builds a link request of the default account.</summary>
     /// <param name="callerIp">The browser's address.</param>
+    /// <param name="targetPath">The panel page the link should open on, or null.</param>
     /// <returns>The context.</returns>
-    private static PanelSsoContext Context(string? callerIp)
+    private static PanelSsoContext Context(string? callerIp, string? targetPath = null)
     {
         var account = PleskHarness.Account();
-        return new PanelSsoContext(account.Server, account.Service, callerIp);
+        return new PanelSsoContext(account.Server, account.Service, callerIp) { TargetPath = targetPath };
     }
 
     /// <summary>
@@ -162,5 +163,57 @@ public sealed class PleskSingleSignOnTests
         var result = await harness.Plugin.CreateSsoLinkAsync(Context("203.0.113.50"), CancellationToken.None);
 
         ProvisioningContract.AssertHidesSecrets(result, "ec2c87d14b1b811929a463be165a9eba");
+    }
+
+    /// <summary>
+    /// A target path is passed to the session entry page as the page to open, percent encoded so it stays one
+    /// parameter.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Link_OpensOnTheTargetPath()
+    {
+        var harness = PleskHarness.Scripted(Session);
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(
+            Context("203.0.113.50", "/smb/web/overview?a=1&b=2"), CancellationToken.None);
+
+        result.Url.Should().Be("https://plesk.example.com:8443/enterprise/" +
+            "rsession_init.php?PLESKSESSID=ec2c87d14b1b811929a463be165a9eba" +
+            "&success_redirect_url=%2Fsmb%2Fweb%2Foverview%3Fa%3D1%26b%3D2");
+    }
+
+    /// <summary>With no target path the link is the plain session entry link, as before.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Link_HasNoRedirect_WhenNoTargetPathIsGiven()
+    {
+        var harness = PleskHarness.Scripted(Session);
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(Context("203.0.113.50"), CancellationToken.None);
+
+        result.Url.Should().NotContain("success_redirect_url");
+    }
+
+    /// <summary>
+    /// A target that is not a path inside the panel is ignored, as the SDK asks: the link opens the landing page and
+    /// the target never reaches Plesk or the browser.
+    /// </summary>
+    /// <param name="target">The refused target.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("https://evil.example.com/")]
+    [InlineData("//evil.example.com")]
+    [InlineData("/../etc")]
+    [InlineData("smb/web")]
+    public async Task Link_OpensTheLandingPage_WhenTheTargetIsNotAPanelPath(string target)
+    {
+        var harness = PleskHarness.Scripted(Session);
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(Context("203.0.113.50", target), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.Url.Should().NotContain("success_redirect_url").And.NotContain("evil");
+        harness.Logger.Messages.Should().Contain(m => m.Contains("ignored a target path"));
     }
 }

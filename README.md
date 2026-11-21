@@ -18,10 +18,11 @@ One Plesk customer and one subscription per service. The service's username is t
 | Terminate | Deletes the customer with its subscription. A customer Plesk positively reports gone is `AlreadyApplied`. |
 | Change package | Looks the plan up by name and switches the subscription to it. A plan Plesk does not have is refused as `PackageUnknown`. |
 | Change password | Sets the password of the panel customer, then of the subscription's system user. A refusal of the first step changed nothing and is answered as a refusal. A refusal of the second step leaves the account half way (Plesk has no call that changes both, and the old password is not known to undo the first), so the call throws as an unfinished operation and the host's retry sets both again. |
-| Single sign-on | Opens a Plesk session bound to the browser's address and returns the session entry link. A missing, loopback or unspecified address is refused, because Plesk would not accept the session. |
+| Single sign-on | Opens a Plesk session bound to the browser's address and returns the session entry link. A missing, loopback or unspecified address is refused, because Plesk would not accept the session. A target path from the host that is a path inside the panel is passed as `success_redirect_url`, so the link opens on that page. Any other target is ignored and the link opens the landing page. |
 | Test connection | Reads the server statistics with the saved key: version and customer count. |
-| Usage | Reads the disk in use (the parts Plesk itemises, in bytes), the disk quota and the traffic quota of the primary subscription from `webspace.get` with the `disk_usage` and `limits` datasets, and the traffic of the current month (UTC, in plus out, every service) from `webspace.get_traffic`. A quota Plesk reports as unlimited is left out. |
+| Usage | Reads the disk in use (the parts Plesk itemises, in bytes), the disk quota and the traffic quota of the primary subscription from `webspace.get` with the `disk_usage` and `limits` datasets, and the traffic of the current month (UTC, in plus out, every service) from `webspace.get_traffic`. The mailbox, database and domain quotas come from the same `limits` dataset. A quota Plesk reports as unlimited is left out, and no count in use is reported for mailboxes, databases or domains, because Plesk gives none in that answer. |
 | Account listing | Reads every subscription of the server with `webspace.get` and an empty filter, and returns them in pages of 100 by ascending subscription id. The cursor is the last id of the page, so subscriptions made or removed between two pages never repeat or skip an account. Plesk cannot page its answer, so each page reads it whole, up to 16 MiB. The reference of an account is its customer's login. |
+| Package listing | Lists the service plans of the server with `service-plan.get` and an empty filter, with the disk, traffic, mailbox, database and domain quotas each plan sets. A quota that is unlimited or missing is left out, and so is the inode quota, which Plesk does not have. Needs a host that reads the `provisioningPanelPackages` capability (SDK 3.11.0). |
 | Login details | Answers the customer's login, the domain of its primary subscription, the server's address and the panel's sign-in address. Plesk never reveals a stored password, so none is given. Needs a host that reads the `provisioningPanelLogin` capability (SDK 3.9.0). |
 
 A refusal Plesk gives is an outcome. When Plesk cannot be reached, answers an HTTP error, or answers in a way that leaves the state of the account open, the operation throws and the host retries it. Plesk's own text, logins, domains and keys never reach a result, a log line or an exception message.
@@ -36,7 +37,15 @@ The codes the plugin acts on are checked against the code tables of the Plesk XM
 
 ## Not in this plugin yet
 
-Reseller accounts, additional domains and aliases, WP Toolkit, SSL certificates, per plan overrides, DNS and mail records, backups and licence information are not implemented: the SDK has no slot for them (product options, client service screens), or they need a Plesk server to verify against. They are tracked in the repository's issues.
+Reseller accounts (a create or a listing for the reseller level is refused), additional domains and aliases, WP Toolkit, SSL certificates, per plan overrides, DNS and mail records, backups and licence information are not implemented: the SDK has no slot for them (product options, client service screens), or they need a Plesk server to verify against. They are tracked in the repository's issues.
+
+## Assumptions to verify
+
+These were written from the Plesk XML API documentation and have not been run against a live Plesk server yet. Check each one before relying on it.
+
+- Plesk accepts a relative path in `success_redirect_url` on the session entry page since 12.5.
+- The limit names are `max_box` (mailboxes), `max_db` (databases) and `max_site` (domains).
+- `service-plan.get` with an empty filter returns the limits of every plan.
 
 ## Server settings
 

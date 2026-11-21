@@ -83,7 +83,7 @@ public interface IPleskApi
     Task<PleskLookup<PleskAccountPage>> ListSubscriptionsAsync(PleskConnection connection, int afterId, int pageSize,
         CancellationToken ct);
 
-    /// <summary>Reads the disk and traffic figures of a customer's primary subscription.</summary>
+    /// <summary>Reads the disk and traffic figures and the quotas of a customer's primary subscription.</summary>
     /// <param name="connection">The server to ask.</param>
     /// <param name="ownerLogin">The customer's login.</param>
     /// <param name="trafficSince">The first day the traffic is counted from.</param>
@@ -102,6 +102,14 @@ public interface IPleskApi
     /// </returns>
     Task<PleskCommandResult> AddSubscriptionAsync(PleskConnection connection, PleskNewSubscription subscription,
         CancellationToken ct);
+
+    /// <summary>Lists the service plans the server holds, with the limits each sets.</summary>
+    /// <param name="connection">The server to ask.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The plans, none at all for a server without any; "unknown" when Plesk refused. It is never "not found".
+    /// </returns>
+    Task<PleskLookup<IReadOnlyList<PleskPlan>>> ListPlansAsync(PleskConnection connection, CancellationToken ct);
 
     /// <summary>Looks up a service plan's guid by its name.</summary>
     /// <param name="connection">The server to ask.</param>
