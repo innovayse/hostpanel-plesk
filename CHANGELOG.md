@@ -19,6 +19,8 @@ All notable changes to this plugin are documented here. The format follows
 
 - The README explains that a Plesk session is bound to the browser's address, so `CallerIp` has to be right and a reverse
   proxy has to be among the host's trusted proxies, and lists the access error codes among the assumptions to verify.
+- `minHostVersion` is now 0.9.0. The 1.3.0 entry named 0.8.0, but that host ships Hostpanel.Sdk 3.10.0, and a host refuses a
+  plugin built on a newer SDK than its own, so 0.9.0 is the first host release that can load this plugin.
 
 ## [1.3.0] - 2026-11-21
 

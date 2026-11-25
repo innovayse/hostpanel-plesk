@@ -78,7 +78,7 @@ The plugin takes the SDK's `IPanelTransport` and sends every request on the clie
 
 ## Install
 
-Needs Hostpanel 0.8.0 or later: the plugin calls the transport's per server client (SDK 3.7.0), builds the server address with `PanelServerAddress` (SDK 3.11.0) and declares the login details capability (SDK 3.9.0). 0.8.0 is the first host release that ships SDK 3.11.0, and it also reads the capability.
+Needs Hostpanel 0.9.0 or later: the plugin calls the transport's per server client (SDK 3.7.0), builds the server address with `PanelServerAddress` (SDK 3.11.0) and declares the login details capability (SDK 3.9.0). 0.9.0 is the first host release that ships SDK 3.11.0, and it also reads the capability.
 
 1. Download `plesk-<version>.zip` and its `.sha256` file from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk). The signing key id and its public key are published with the download. Check the download first: `sha256sum -c plesk-<version>.zip.sha256`.
 2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:
