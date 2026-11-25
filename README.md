@@ -106,7 +106,7 @@ Layout:
 src/Innovayse.Hostpanel.Plugins.Plesk/         the plugin project: Domain, Application, Infrastructure
 tests/Innovayse.Hostpanel.Plugins.Plesk.Tests/ tests that mirror the layers, plus the architecture test
 plugin.json                                    manifest version 2
-assets/icon.svg                                the plugin icon named by "icon" in plugin.json
+assets/icon.png                                the plugin icon named by "icon" in plugin.json
 screenshots/                                   the images the marketplace shows, shipped in the package
 design/                                        the editable sources of the images (not packaged)
 scripts/package.sh                             stages the folder that is signed and zipped
@@ -126,7 +126,7 @@ One-time repository setup: the `release` environment (restricted to `v*` tags, w
 
 ## Brand assets
 
-The Plesk logo in `assets/icon.svg` and in the marketplace images is the official negative logo published at https://www.plesk.com/brand/ (the brand guidelines and the logo download), with its shapes and colours unaltered and the clear space the guidelines ask for kept around it. The Plesk name and logo belong to their owner. They are used here only to identify the integration, and they do not mean Plesk endorses this plugin. The plugin is released under the licence below, which does not cover the logo.
+The plugin icon `assets/icon.png` is the official square Plesk app icon, unaltered. The marketplace images show the official negative logo published at https://www.plesk.com/brand/ (the brand guidelines and the logo download), with its shapes and colours unaltered and the clear space the guidelines ask for kept around it. The Plesk name and logo belong to their owner. They are used here only to identify the integration, and they do not mean Plesk endorses this plugin. The plugin is released under the licence below, which does not cover the logo.
 
 ## Licence
 

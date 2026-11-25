@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hostpanel.Sdk.Plugins.Enums;
@@ -20,6 +21,12 @@ public sealed class PluginManifestTests
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
+
+    /// <summary>The eight bytes every PNG file starts with.</summary>
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>The smallest side, in pixels, the official app icon may have.</summary>
+    private const int MinIconSide = 32;
 
     /// <summary>Reads the manifest that ships with the plugin.</summary>
     /// <returns>The parsed manifest.</returns>
@@ -118,55 +125,31 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
-    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is the brand's official square app icon: a PNG (by its signature) whose width equals its height and is at
+    /// least <see cref="MinIconSide"/> pixels, so it stays readable at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Manifest_IconIsAPlainSvgInsideThePackage()
+    public void Manifest_IconIsTheOfficialSquarePngInsideThePackage()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "plugin.json")));
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        icon.Should().Be("assets/icon.svg");
+        icon.Should().Be("assets/icon.png");
         manifest.RootElement.GetProperty("color").GetString().Should().MatchRegex("^#[0-9a-fA-F]{6}$");
 
         var path = Path.Combine(AppContext.BaseDirectory, icon!);
         File.Exists(path).Should().BeTrue("The icon named by plugin.json must ship beside the manifest.");
 
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
-        root.Name.LocalName.Should().Be("svg");
-        root.Name.NamespaceName.Should().Be("http://www.w3.org/2000/svg");
+        var bytes = File.ReadAllBytes(path);
+        bytes.Take(PngSignature.Length).Should().Equal(PngSignature, "the icon must be a PNG image");
 
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            forbidden.Should().NotContain(element.Name.LocalName);
-
-            foreach (var attribute in element.Attributes())
-            {
-                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should()
-                    .BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
-
-                if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
-                {
-                    attribute.Value.Should().StartWith("#");
-                }
-
-                if (attribute.Name.LocalName != "xmlns"
-                    && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
-                {
-                    attribute.Value.ToLowerInvariant().Should().NotContain("javascript:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("http:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("https:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("data:");
-                }
-            }
-        }
+        // The IHDR chunk follows the 8-byte signature and the 8-byte chunk header; width then height, big endian.
+        var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        width.Should().Be(height, "the official app icon is square");
+        width.Should().BeGreaterThanOrEqualTo(MinIconSide);
     }
 
     /// <summary>

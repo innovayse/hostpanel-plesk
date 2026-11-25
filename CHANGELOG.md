@@ -5,6 +5,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-25
+
+### Changed
+
+- The listing icon is now the brand's official square app icon instead of a wide wordmark, so it stays readable at small sizes and on dark backgrounds.
+
 ## [1.3.1] - 2026-11-25
 
 ### Fixed
