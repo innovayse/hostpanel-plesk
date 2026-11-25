@@ -64,7 +64,7 @@ jobs:
         run: sh scripts/package.sh "$RUNNER_TEMP/package"
 
       # The host refuses a package that carries an assembly it already provides, so the staged folder must hold
-      # exactly the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.svg, LICENSE and the screenshots folder.
+      # exactly the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.png, LICENSE and the screenshots folder.
       - name: Check the package contents
         run: |
           set -eu
@@ -72,7 +72,7 @@ jobs:
           test "$(ls -1 | wc -l)" -eq 6
           test -f plugin.json
           test -f CHANGELOG.md
-          test -f assets/icon.svg
+          test -f assets/icon.png
           test -f screenshots/plesk-cover.webp
           test -f LICENSE
           test -f Innovayse.Hostpanel.Plugins.Plesk.dll
