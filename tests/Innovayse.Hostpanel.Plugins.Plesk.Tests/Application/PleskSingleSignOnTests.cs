@@ -120,7 +120,7 @@ public sealed class PleskSingleSignOnTests
     [Fact]
     public async Task Link_IsRefused_WhenPleskRefusesTheSession()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.ActiveCustomer);
 
         var result = await harness.Plugin.CreateSsoLinkAsync(Context("203.0.113.50"), CancellationToken.None);
 

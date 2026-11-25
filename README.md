@@ -46,6 +46,11 @@ These were written from the Plesk XML API documentation and have not been run ag
 - Plesk accepts a relative path in `success_redirect_url` on the session entry page since 12.5.
 - The limit names are `max_box` (mailboxes), `max_db` (databases) and `max_site` (domains).
 - `service-plan.get` with an empty filter returns the limits of every plan.
+- A key Plesk refuses is told by HTTP 401 or 403, or by one of the error codes 1001 (authentication failed), 1006 (permission denied), 1010 (access to the panel denied), 1011 (account disabled), 1012 (locked login), 1029 (unknown authentication method) or 11003 (secret key validation failed), taken from the reduced list of error codes of the Plesk XML API documentation. Every operation answers it as an access refusal. The list is not confirmed against a live server, and a refusal with another code is reported as `Other`.
+
+## Single sign-on and the caller's address
+
+Plesk binds the session that `server.create_session` opens to the address of the browser, so the link only works from that address. Hostpanel sends the address it resolved for the visitor as `CallerIp`. When Hostpanel runs behind a reverse proxy or a CDN, list that proxy in the host's trusted proxies, otherwise `CallerIp` is the proxy's address (or empty, or a loopback address), the plugin refuses the link (an address no browser can have) or Plesk rejects the session when the visitor opens it. A private address is bound as given and logged as a warning, since a private network is legitimate but an untrusted proxy looks the same.
 
 ## Server settings
 

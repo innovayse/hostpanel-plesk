@@ -47,7 +47,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Suspend_IsAlreadyApplied_WhenTheCustomerIsAlreadyDisabled()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.SuspendedCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.SuspendedCustomer);
 
         var result = await harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
@@ -59,7 +59,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Suspend_IsRefused_WhenTheCustomerIsStillActive()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.ActiveCustomer);
 
         var result = await harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
@@ -87,7 +87,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Suspend_Throws_WhenTheStateCannotBeRead()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.BadGateway);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.BadGateway);
 
         var act = () => harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
@@ -112,7 +112,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Unsuspend_IsAlreadyApplied_WhenTheCustomerIsAlreadyActive()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.ActiveCustomer);
 
         var result = await harness.Plugin.UnsuspendAccountAsync(PleskHarness.Account(), CancellationToken.None);
 
@@ -152,7 +152,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Terminate_Throws_WhenTheAbsenceIsUnconfirmed()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.BadGateway);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.BadGateway);
 
         var act = () => harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None);
 
@@ -164,7 +164,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task Terminate_IsRefused_WhenTheCustomerRemains()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.ActiveCustomer);
 
         var result = await harness.Plugin.TerminateAccountAsync(Terminate(), CancellationToken.None);
 
@@ -267,7 +267,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task ChangePassword_Throws_WhenPleskRefusesTheSystemUserAfterThePanelPasswordChanged()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.CustomerOk, PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.CustomerOk, PleskReplies.OtherRefusal);
         var account = PleskHarness.Account();
 
         var act = () => harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
@@ -286,7 +286,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task ChangePassword_IsRefused_WhenPleskRefusesThePanelPasswordOfAnExistingCustomer()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey, PleskReplies.ActiveCustomer);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal, PleskReplies.ActiveCustomer);
         var account = PleskHarness.Account();
 
         var result = await harness.Plugin.ChangePasswordAsync(new PanelChangePasswordContext(account.Server,
@@ -305,7 +305,7 @@ public sealed class PleskAccountOperationTests
     [Fact]
     public async Task ChangePackage_Throws_WhenThePlanLookupIsUnknown()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal);
         var account = PleskHarness.Account();
 
         var act = () => harness.Plugin.ChangePackageAsync(new PanelChangePackageContext(account.Server,
@@ -363,20 +363,21 @@ public sealed class PleskAccountOperationTests
     }
 
     /// <summary>
-    /// A key Plesk refuses is an unfinished call, not an outcome: the operation throws and the host retries by
-    /// its own rules; only the connection test names it.
+    /// A key Plesk refuses (HTTP 401) is an access refusal, the same for every operation (see
+    /// <see cref="PleskAccessRefusalTests"/>), not an unfinished call.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task Suspend_Throws_WhenPleskRefusesTheKey()
+    public async Task Suspend_IsAccessDenied_WhenPleskRefusesTheKey()
     {
         var script = new ScriptedPleskHandler();
         script.Enqueue(System.Net.HttpStatusCode.Unauthorized, string.Empty);
         var harness = new PleskHarness(script);
 
-        var act = () => harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
+        var result = await harness.Plugin.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
-        (await act.Should().ThrowAsync<PleskApiException>()).Which.IsAuthenticationRefusal.Should().BeTrue();
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(PanelRefusalReason.AccessDenied);
     }
 
     /// <summary>A redirect is an error status: the plugin never follows it, so the key goes nowhere else.</summary>

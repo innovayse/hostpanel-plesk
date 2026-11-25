@@ -87,7 +87,7 @@ public sealed class PleskListPackagesTests
     [Fact]
     public async Task List_Throws_WhenPleskRefusesTheRead()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal);
 
         var act = () => ListAsync(harness);
 

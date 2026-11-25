@@ -24,7 +24,10 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Infrastructure;
 /// </para>
 /// <para>
 /// A transport failure, an HTTP error, or a body that is not a Plesk reply throws <see cref="PleskApiException"/>: the
-/// outcome is then unknown, and a failed read must never convince a caller that an account is gone.
+/// outcome is then unknown, and a failed read must never convince a caller that an account is gone. A key Plesk refuses,
+/// by HTTP 401 or 403 or by one of the access error codes, throws it too, marked
+/// <see cref="PleskApiException.IsAuthenticationRefusal"/>, and the entry point answers that as an access refusal for
+/// every operation, in one place.
 /// </para>
 /// </remarks>
 internal sealed class PleskApiClient : IPleskApi
@@ -652,8 +655,8 @@ internal sealed class PleskApiClient : IPleskApi
     /// other operations.</param>
     /// <returns>The reply; a refusal is a reply with its error code.</returns>
     /// <exception cref="PleskApiException">
-    /// Plesk could not be reached, answered an HTTP error, answered more than the cap, or answered something that is
-    /// not a Plesk reply.
+    /// Plesk could not be reached, answered an HTTP error, answered more than the cap, answered something that is
+    /// not a Plesk reply, or refused the key with one of the access error codes.
     /// </exception>
     private async Task<PleskReply> SendAsync(PleskConnection connection, XElement operation, CancellationToken ct,
         int maxResponseBytes = MaxResponseBytes)
@@ -670,6 +673,10 @@ internal sealed class PleskApiClient : IPleskApi
         if (!reply.IsSuccess)
         {
             _logger.LogWarning("Plesk {Operation} was refused with code {ErrorCode}.", name, reply.ErrorCode);
+            if (PleskErrorCodes.IsAccessRefusal(reply.ErrorCode))
+            {
+                throw PleskApiException.KeyRefused();
+            }
         }
 
         return reply;

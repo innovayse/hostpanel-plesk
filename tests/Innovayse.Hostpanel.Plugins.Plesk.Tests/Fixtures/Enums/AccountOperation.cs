@@ -20,4 +20,19 @@ public enum AccountOperation
 
     /// <summary>Issues a single sign-on link.</summary>
     SingleSignOn = 6,
+
+    /// <summary>Creates the account.</summary>
+    Create = 7,
+
+    /// <summary>Reads the usage of the account.</summary>
+    Usage = 8,
+
+    /// <summary>Lists the accounts of the server.</summary>
+    ListAccounts = 9,
+
+    /// <summary>Lists the packages of the server.</summary>
+    ListPackages = 10,
+
+    /// <summary>Reads the login details of the account.</summary>
+    LoginDetails = 11,
 }
