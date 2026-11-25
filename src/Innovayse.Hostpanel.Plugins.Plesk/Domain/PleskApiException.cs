@@ -51,6 +51,13 @@ public sealed class PleskApiException : Exception
             isAuthenticationRefusal);
     }
 
+    /// <summary>Builds the exception for a reply whose error code says the saved key may not do what was asked.</summary>
+    /// <returns>The exception.</returns>
+    public static PleskApiException KeyRefused()
+    {
+        return new PleskApiException("The Plesk server refused the saved key.", null, true);
+    }
+
     /// <summary>Builds the exception for a body that is not a reply of the Plesk XML API.</summary>
     /// <returns>The exception.</returns>
     public static PleskApiException NotAReply()

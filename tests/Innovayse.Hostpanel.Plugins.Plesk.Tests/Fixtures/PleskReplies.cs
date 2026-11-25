@@ -160,7 +160,17 @@ public static class PleskReplies
         """<packet><service-plan><get><result><status>error</status><errcode>1013</errcode>""" +
             """<errtext>There is no such a service plan</errtext></result></get></service-plan></packet>""";
 
-    /// <summary>A refusal raised before any operation is read, e.g. a wrong key.</summary>
+    /// <summary>A refusal raised before any operation is read, with a code the plugin does not explain.</summary>
+    public const string OtherRefusal =
+        """<?xml version="1.0"?><packet version="1.6.9.1"><system><status>error</status><errcode>2204</errcode>""" +
+            """<errtext>something is wrong</errtext></system></packet>""";
+
+    /// <summary>A refusal raised before any operation is read because the key's owner has no permission for it.</summary>
+    public const string PermissionDenied =
+        """<?xml version="1.0"?><packet version="1.6.9.1"><system><status>error</status><errcode>1006</errcode>""" +
+            """<errtext>Permission denied</errtext></system></packet>""";
+
+    /// <summary>A refusal raised before any operation is read because the key is wrong.</summary>
     public const string WrongKey =
         """<?xml version="1.0"?><packet version="1.6.9.1"><system><status>error</status><errcode>11003</errcode>""" +
             """<errtext>key is not found</errtext></system></packet>""";

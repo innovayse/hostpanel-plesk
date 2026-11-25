@@ -202,7 +202,7 @@ public sealed class PleskCreateAccountTests
     {
         var harness = PleskHarness.Scripted(
             PleskReplies.IpList, PleskReplies.CustomerOk, PleskReplies.SubscriptionOtherRefused,
-            PleskReplies.NoSubscription, PleskReplies.CustomerOk, PleskReplies.WrongKey);
+            PleskReplies.NoSubscription, PleskReplies.CustomerOk, PleskReplies.OtherRefusal);
 
         var result = await harness.Plugin.CreateAccountAsync(PleskHarness.Create(), CancellationToken.None);
 
@@ -218,7 +218,7 @@ public sealed class PleskCreateAccountTests
     public async Task Create_NeverDeletesTheCustomer_WhenTheSubscriptionLookupIsUnknown()
     {
         var harness = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.CustomerOk,
-            PleskReplies.SubscriptionOtherRefused, PleskReplies.WrongKey);
+            PleskReplies.SubscriptionOtherRefused, PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.CreateAccountAsync(PleskHarness.Create(), CancellationToken.None);
 
@@ -234,7 +234,7 @@ public sealed class PleskCreateAccountTests
     [Fact]
     public async Task Create_Throws_WhenTheAddressLookupIsUnknown()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.CreateAccountAsync(PleskHarness.Create(), CancellationToken.None);
 
@@ -250,7 +250,7 @@ public sealed class PleskCreateAccountTests
     [Fact]
     public async Task Create_Throws_WhenTheExistingCustomerCannotBeRead()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.AlreadyExists, PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.AlreadyExists, PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.CreateAccountAsync(PleskHarness.Create(), CancellationToken.None);
 
@@ -266,7 +266,7 @@ public sealed class PleskCreateAccountTests
     public async Task Create_Throws_WhenTheExistingCustomersSubscriptionCannotBeRead()
     {
         var harness = PleskHarness.Scripted(PleskReplies.IpList, PleskReplies.AlreadyExists,
-            PleskReplies.ActiveCustomer, PleskReplies.WrongKey);
+            PleskReplies.ActiveCustomer, PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.CreateAccountAsync(PleskHarness.Create(), CancellationToken.None);
 

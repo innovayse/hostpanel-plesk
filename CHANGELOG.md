@@ -5,6 +5,23 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-25
+
+### Fixed
+
+- A key Plesk refuses no longer ends in an exception for most operations. HTTP 401 and 403, and the error codes 1001, 1006,
+  1010, 1011, 1012, 1029 and 11003 of the Plesk XML API documentation, are answered as a refusal with the reason
+  `AccessDenied` by every operation: create, suspend, unsuspend, terminate, change package, change password, single
+  sign-on, usage, the account listing, the package listing and the login details. One place reads the refusal, so the
+  operations cannot disagree. The connection test still reports an authentication failure. The panel's own text is never logged.
+
+### Changed
+
+- The README explains that a Plesk session is bound to the browser's address, so `CallerIp` has to be right and a reverse
+  proxy has to be among the host's trusted proxies, and lists the access error codes among the assumptions to verify.
+- `minHostVersion` is now 0.9.0. The 1.3.0 entry named 0.8.0, but that host ships Hostpanel.Sdk 3.10.0, and a host refuses a
+  plugin built on a newer SDK than its own, so 0.9.0 is the first host release that can load this plugin.
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

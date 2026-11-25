@@ -35,9 +35,9 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// <para>
 /// <b>Unknown is not refused.</b> When Plesk cannot be reached, or its answer leaves the state of the account open, the
 /// operation throws <see cref="PleskApiException"/> and the host retries it. Only a refusal Plesk positively gave is an
-/// outcome. A key Plesk refuses is such an answer too: the call throws like any unfinished call and only the connection
-/// test names it (<see cref="PanelConnectionOutcome.AuthenticationFailed"/>). The host retries a call with a wrong key
-/// and then gives up by its own rules, which is the right place to decide it; the plugin invents no outcome for it.
+/// outcome. A key Plesk refuses (HTTP 401 or 403, or an access code of <see cref="PleskErrorCodes"/>) is such an
+/// answer: every operation answers it as <see cref="PanelRefusalReason.AccessDenied"/>, and the connection test names
+/// it <see cref="PanelConnectionOutcome.AuthenticationFailed"/>.
 /// </para>
 /// <para>
 /// <b>Refusal reasons.</b> Input the XML API cannot carry (see <see cref="PleskInputRules"/>) in a user name, domain,
@@ -136,7 +136,17 @@ public sealed class PleskProvisioningProvider
     /// finds it.
     /// </para>
     /// </remarks>
-    public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
+    public Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => CreateAccountCoreAsync(context, ct), PanelCreateResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="CreateAccountAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelCreateResult> CreateAccountCoreAsync(
+        PanelCreateAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -215,7 +225,16 @@ public sealed class PleskProvisioningProvider
     /// <param name="context">The server, the account and the host's reason, which Plesk has no field for.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, AlreadyApplied when the customer was already disabled, NotFound or Refused.</returns>
-    public async Task<PanelActionResult> SuspendAccountAsync(PanelSuspendContext context, CancellationToken ct)
+    public Task<PanelActionResult> SuspendAccountAsync(PanelSuspendContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => SuspendAccountCoreAsync(context, ct), PanelActionResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="SuspendAccountAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelActionResult> SuspendAccountCoreAsync(PanelSuspendContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -230,7 +249,16 @@ public sealed class PleskProvisioningProvider
     /// <param name="context">The server and the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, AlreadyApplied when the customer was already active, NotFound or Refused.</returns>
-    public async Task<PanelActionResult> UnsuspendAccountAsync(PanelAccountContext context, CancellationToken ct)
+    public Task<PanelActionResult> UnsuspendAccountAsync(PanelAccountContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => UnsuspendAccountCoreAsync(context, ct), PanelActionResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="UnsuspendAccountAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelActionResult> UnsuspendAccountCoreAsync(PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -248,7 +276,16 @@ public sealed class PleskProvisioningProvider
     /// Succeeded; AlreadyApplied when Plesk positively reports the customer gone; Refused when it refuses and
     /// the customer remains.
     /// </returns>
-    public async Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
+    public Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => TerminateAccountCoreAsync(context, ct), PanelActionResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="TerminateAccountAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelActionResult> TerminateAccountCoreAsync(PanelTerminateContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -277,7 +314,17 @@ public sealed class PleskProvisioningProvider
     /// <param name="context">The server, the account and the new package, which names the service plan.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, NotFound, or Refused (PackageUnknown for a plan Plesk does not have).</returns>
-    public async Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
+    public Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => ChangePackageCoreAsync(context, ct), PanelActionResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="ChangePackageAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelActionResult> ChangePackageCoreAsync(
+        PanelChangePackageContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -325,7 +372,17 @@ public sealed class PleskProvisioningProvider
     /// one. A refusal of the second step leaves the account half way, so it is thrown as an unfinished operation: the
     /// host retries, and a repeat sets both again.
     /// </remarks>
-    public async Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
+    public Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => ChangePasswordCoreAsync(context, ct), PanelActionResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="ChangePasswordAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelActionResult> ChangePasswordCoreAsync(
+        PanelChangePasswordContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -380,7 +437,16 @@ public sealed class PleskProvisioningProvider
     /// map a target; it never reaches Plesk, so it cannot lead the browser anywhere but into the panel.
     /// </para>
     /// </remarks>
-    public async Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
+    public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => CreateSsoLinkCoreAsync(context, ct), PanelSsoResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="CreateSsoLinkAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelSsoResult> CreateSsoLinkCoreAsync(PanelSsoContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -437,7 +503,16 @@ public sealed class PleskProvisioningProvider
     /// Plesk gives none in the answer the plugin reads. NotFound when Plesk holds no subscription for the account.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer does not say what the subscription uses.</exception>
-    public async Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
+    public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => GetUsageCoreAsync(context, ct), PanelUsageResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="GetUsageAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelUsageResult> GetUsageCoreAsync(PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -515,7 +590,17 @@ public sealed class PleskProvisioningProvider
     /// support.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer could not be read as a list of subscriptions.</exception>
-    public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
+    public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => ListAccountsCoreAsync(context, ct), PanelAccountListResult.Refused);
+    }
+
+    /// <summary>The work of <see cref="ListAccountsAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<PanelAccountListResult> ListAccountsCoreAsync(
+        PanelListAccountsContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!TryConnect(context.Server, out var connection))
@@ -561,7 +646,18 @@ public sealed class PleskProvisioningProvider
     /// or address.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer could not be read as a list of plans.</exception>
-    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+    public Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => ListPackagesCoreAsync(context, ct),
+            ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused);
+    }
+
+    /// <summary>The work of <see cref="ListPackagesAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesCoreAsync(
         PanelListPackagesContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -592,7 +688,18 @@ public sealed class PleskProvisioningProvider
     /// revealed: Plesk stores none that can be read.
     /// </returns>
     /// <exception cref="PleskApiException">Plesk's answer does not say whether the customer exists.</exception>
-    public async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+    public Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => GetLoginDetailsCoreAsync(context, ct),
+            ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused);
+    }
+
+    /// <summary>The work of <see cref="GetLoginDetailsAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsCoreAsync(
         PanelAccountContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -758,6 +865,30 @@ public sealed class PleskProvisioningProvider
         }
 
         return PanelActionResult.Refused(UnexplainedRefusal);
+    }
+
+    /// <summary>
+    /// Runs an operation and answers a key Plesk refuses, by HTTP status or by an access error code, as an access
+    /// refusal. It is the one place that reads that refusal, so every operation answers it the same way instead of failing
+    /// like a call whose outcome is unknown.
+    /// </summary>
+    /// <typeparam name="T">The kind of result the operation answers.</typeparam>
+    /// <param name="operation">The operation.</param>
+    /// <param name="refused">Builds the result of the operation for a refusal reason.</param>
+    /// <returns>The operation's result, or the refusal with the reason <see cref="PanelRefusalReason.AccessDenied"/>.</returns>
+    private async Task<T> RefuseWhenKeyRefusedAsync<T>(Func<Task<T>> operation, Func<PanelRefusalReason, T> refused)
+    {
+        try
+        {
+            return await operation();
+        }
+        catch (PleskApiException ex) when (ex.IsAuthenticationRefusal)
+        {
+            Logger.LogWarning(
+                "Plesk refused the saved key (HTTP {HttpStatus}); the operation is refused as access denied.",
+                ex.HttpStatus);
+            return refused(PanelRefusalReason.AccessDenied);
+        }
     }
 
     /// <summary>

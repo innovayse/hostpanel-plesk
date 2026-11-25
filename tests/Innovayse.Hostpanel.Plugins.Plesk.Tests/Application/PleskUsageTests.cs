@@ -95,7 +95,7 @@ public sealed class PleskUsageTests
     [Fact]
     public async Task Usage_Throws_WhenPleskRefusesTheSubscriptionRead()
     {
-        var harness = PleskHarness.ScriptedAt(Now, PleskReplies.WrongKey);
+        var harness = PleskHarness.ScriptedAt(Now, PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.GetUsageAsync(PleskHarness.Account(), CancellationToken.None);
 
@@ -108,7 +108,7 @@ public sealed class PleskUsageTests
     [Fact]
     public async Task Usage_Throws_WhenPleskRefusesTheTrafficRead()
     {
-        var harness = PleskHarness.ScriptedAt(Now, PleskReplies.SubscriptionUsage, PleskReplies.WrongKey);
+        var harness = PleskHarness.ScriptedAt(Now, PleskReplies.SubscriptionUsage, PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.GetUsageAsync(PleskHarness.Account(), CancellationToken.None);
 

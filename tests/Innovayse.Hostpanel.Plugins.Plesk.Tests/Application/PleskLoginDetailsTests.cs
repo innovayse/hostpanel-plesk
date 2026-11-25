@@ -57,7 +57,7 @@ public sealed class PleskLoginDetailsTests
     [Fact]
     public async Task LoginDetails_Throw_WhenPleskRefusesTheLookup()
     {
-        var harness = PleskHarness.Scripted(PleskReplies.WrongKey);
+        var harness = PleskHarness.Scripted(PleskReplies.OtherRefusal);
 
         var act = () => harness.Plugin.GetLoginDetailsAsync(PleskHarness.Account(), CancellationToken.None);
 
