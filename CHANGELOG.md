@@ -5,6 +5,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- Single account read: the plugin implements `IProvisioningPanelAccountPlugin` and declares the `provisioningPanelAccount`
+  capability. The host reads one account by its reference: its status, its primary domain and the panel's address. An
+  account Plesk positively does not hold is `NotFound`, and an answer that leaves it open throws so the host retries.
+- Name check: the plugin implements `IProvisioningPanelAccountRulesPlugin` and declares the `provisioningPanelAccountRules`
+  capability, so a blank user name or domain, or one the XML API cannot carry, is refused when an operator saves it and not
+  when the order is provisioned. It sends nothing to Plesk.
+
+### Changed
+
+- The plugin is built on Hostpanel.Sdk 3.19.0, `plugin.json` names it in `sdkPackageVersion`, and `minHostVersion` is
+  now 0.12.0, the first host release that ships it.
+
 ## [1.3.3] - 2026-11-25
 
 ### Fixed

@@ -5,7 +5,7 @@
 [Plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk) |
 [Discord](https://discord.gg/NfqTkyTgD)
 
-Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.11.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
+Published and owned by Innovayse. Hosting account provisioning on [Plesk](https://www.plesk.com/) servers for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.19.0), implements the SDK's `IProvisioningPanelPlugin` and does not reference the host.
 
 ## What it does
 
@@ -23,6 +23,8 @@ One Plesk customer and one subscription per service. The service's username is t
 | Usage | Reads the disk in use (the parts Plesk itemises, in bytes), the disk quota and the traffic quota of the primary subscription from `webspace.get` with the `disk_usage` and `limits` datasets, and the traffic of the current month (UTC, in plus out, every service) from `webspace.get_traffic`. The mailbox, database and domain quotas come from the same `limits` dataset. A quota Plesk reports as unlimited is left out, and no count in use is reported for mailboxes, databases or domains, because Plesk gives none in that answer. |
 | Account listing | Reads every subscription of the server with `webspace.get` and an empty filter, and returns them in pages of 100 by ascending subscription id. The cursor is the last id of the page, so subscriptions made or removed between two pages never repeat or skip an account. Plesk cannot page its answer, so each page reads it whole, up to 16 MiB. The reference of an account is its customer's login. |
 | Package listing | Lists the service plans of the server with `service-plan.get` and an empty filter, with the disk, traffic, mailbox, database and domain quotas each plan sets. A quota that is unlimited or missing is left out, and so is the inode quota, which Plesk does not have. Needs a host that reads the `provisioningPanelPackages` capability (SDK 3.11.0). |
+| Account read | Reads one customer and its primary subscription: status, domain and the panel's address. The package is not reported. |
+| Name check | Refuses a blank user name or domain, or one the XML API cannot carry, before an order is provisioned. Nothing is sent to Plesk. |
 | Login details | Answers the customer's login, the domain of its primary subscription, the server's address and the panel's sign-in address. Plesk never reveals a stored password, so none is given. Needs a host that reads the `provisioningPanelLogin` capability (SDK 3.9.0). |
 
 A refusal Plesk gives is an outcome. When Plesk cannot be reached, answers an HTTP error, or answers in a way that leaves the state of the account open, the operation throws and the host retries it. Plesk's own text, logins, domains and keys never reach a result, a log line or an exception message.
@@ -37,7 +39,11 @@ The codes the plugin acts on are checked against the code tables of the Plesk XM
 
 ## Not in this plugin yet
 
-Reseller accounts (a create or a listing for the reseller level is refused), additional domains and aliases, WP Toolkit, SSL certificates, per plan overrides, DNS and mail records, backups and licence information are not implemented: the SDK has no slot for them (product options, client service screens), or they need a Plesk server to verify against. They are tracked in the repository's issues.
+Reseller accounts (a create or a listing for the reseller level is refused, because suspend, terminate, package change and sign-in act on customers and would silently skip a reseller), additional domains and aliases, WP Toolkit, SSL certificates, per plan overrides, DNS and mail records, backups and licence information are not implemented. The SDK now has the slots they need (`IProvisioningPanelResellerPlugin`, client service tabs, routes and the service connection call), but each needs a Plesk server to verify its XML or REST calls against, which this plugin has not had yet. They stay open in the repository's issues.
+
+## Restricted secret keys
+
+The plugin sends whatever secret key the server holds and asks for nothing the key's owner cannot do: customer, subscription, plan and session calls. A key made by a reseller instead of the administrator works for the customers that reseller owns, and a call outside its scope answers a Plesk refusal that this plugin reads as access denied (error codes 1006 and 1010 or HTTP 403). Create such a key in Plesk with `plesk bin secret_key -c -ip-address <host address> -description <text>` run as that reseller's session, and prefer it to the administrator's key, which is root equivalent. This has not been run against a live server.
 
 ## Assumptions to verify
 
@@ -78,7 +84,7 @@ The plugin takes the SDK's `IPanelTransport` and sends every request on the clie
 
 ## Install
 
-Needs Hostpanel 0.10.0 or later: the plugin calls the transport's per server client (SDK 3.7.0), builds the server address with `PanelServerAddress` (SDK 3.11.0) and declares the login details capability (SDK 3.9.0). 0.9.0 is the first host release that ships SDK 3.11.0, and it also reads the capability.
+Needs Hostpanel 0.12.0 or later, the first host release that ships SDK 3.19.0. The plugin is built on it and calls: the plugin calls the transport's per server client (SDK 3.7.0), builds the server address with `PanelServerAddress` (SDK 3.11.0) and declares the login details capability (SDK 3.9.0). It also declares the account (SDK 3.15.0) and account rules (SDK 3.19.0) capabilities.
 
 1. Download `plesk-<version>.zip` and its `.sha256` file from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/plesk). The signing key id and its public key are published with the download. Check the download first: `sha256sum -c plesk-<version>.zip.sha256`.
 2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:

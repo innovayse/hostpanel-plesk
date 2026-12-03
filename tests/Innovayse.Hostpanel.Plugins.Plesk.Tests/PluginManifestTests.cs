@@ -81,14 +81,16 @@ public sealed class PluginManifestTests
 
     /// <summary>The manifest lists the capabilities the class implements, and the list agrees with the code.</summary>
     [Fact]
-    public void Manifest_ListsTheProvisioningPanelLoginAndPackagesCapabilities()
+    public void Manifest_ListsTheCapabilitiesTheClassImplements()
     {
         var manifest = ReadManifest();
 
         manifest.Capabilities.Should().Equal(
             PluginCapabilities.ProvisioningPanel,
             PluginCapabilities.ProvisioningPanelLogin,
-            PluginCapabilities.ProvisioningPanelPackages);
+            PluginCapabilities.ProvisioningPanelPackages,
+            PluginCapabilities.ProvisioningPanelAccount,
+            PluginCapabilities.ProvisioningPanelAccountRules);
     }
 
     /// <summary>
@@ -165,16 +167,25 @@ public sealed class PluginManifestTests
         typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(PleskProvisioningProvider)).Should().BeTrue();
     }
 
+    /// <summary>The class implements the account read and the name check its two new capabilities promise.</summary>
+    [Fact]
+    public void EntryPoint_ImplementsTheAccountContracts_ThatTheManifestDeclares()
+    {
+        typeof(IProvisioningPanelAccountPlugin).IsAssignableFrom(typeof(PleskProvisioningProvider)).Should().BeTrue();
+        typeof(IProvisioningPanelAccountRulesPlugin).IsAssignableFrom(typeof(PleskProvisioningProvider)).Should().BeTrue();
+    }
+
     /// <summary>
     /// The plugin asks the transport for the client of a server (SDK 3.7.0), builds the server address with
-    /// <c>PanelServerAddress</c> (SDK 3.11.0), and declares the login capability (SDK 3.9.0), so it needs a host that
-    /// ships the SDK that has all three: 0.10.0, the first host release that ships SDK 3.11.0 or newer. An older host would throw <see cref="MissingMethodException"/> or refuse the manifest.
+    /// <c>PanelServerAddress</c> (SDK 3.11.0), and declares the login capability (SDK 3.9.0) and the account and account rules capabilities (SDK 3.15.0 and 3.19.0), so it needs a host that
+    /// ships the SDK that has all three, and it is built on SDK 3.19.0, whose first host release is 0.12.0. An older host would throw <see cref="MissingMethodException"/> or refuse the manifest.
     /// </summary>
     [Fact]
     public void Manifest_RequiresTheFirstHostThatReadsTheDeclaredCapabilities()
     {
         var manifest = ReadManifest();
 
-        manifest.MinHostVersion.Should().Be("0.10.0");
+        manifest.MinHostVersion.Should().Be("0.12.0");
+        manifest.SdkPackageVersion.Should().Be("3.19.0");
     }
 }

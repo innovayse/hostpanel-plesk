@@ -17,7 +17,9 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// Plesk as a hosting control panel plugin. This is the entry point named in <c>plugin.json</c>: it holds the account
 /// operations of <see cref="IProvisioningPanelPlugin"/>, the login details of
 /// <see cref="IProvisioningPanelLoginPlugin"/> and the package listing of
-/// <see cref="IProvisioningPanelPackagesPlugin"/> against <see cref="IPleskApi"/>, and is the one place that
+/// <see cref="IProvisioningPanelPackagesPlugin"/>, the single account read of
+/// <see cref="IProvisioningPanelAccountPlugin"/> and the name check of
+/// <see cref="IProvisioningPanelAccountRulesPlugin"/> against <see cref="IPleskApi"/>, and is the one place that
 /// composes the Infrastructure client, since the host builds the plugin from its configuration and the transport.
 /// </summary>
 /// <remarks>
@@ -53,7 +55,8 @@ namespace Innovayse.Hostpanel.Plugins.Plesk.Application;
 /// </para>
 /// </remarks>
 public sealed class PleskProvisioningProvider
-    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
+    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin,
+        IProvisioningPanelAccountPlugin, IProvisioningPanelAccountRulesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "plesk";
@@ -722,6 +725,76 @@ public sealed class PleskProvisioningProvider
 
         return ValueResult<PanelLoginDetails, PanelRefusalReason>.Done(new PanelLoginDetails(
             login, null, subscription.Value?.Domain, context.Server.IpAddress, connection.BaseUrl));
+    }
+
+    /// <summary>Reads one account: its status, its primary domain and the panel's address.</summary>
+    /// <param name="context">The server and the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Succeeded with the account (the package is not reported, because reading a subscription's plan costs a second
+    /// lookup the host does not need); NotFound when Plesk positively holds no such customer; Refused when the
+    /// server has no usable key or address.
+    /// </returns>
+    /// <exception cref="PleskApiException">Plesk's answer does not say whether the customer exists.</exception>
+    public Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountAsync(
+        PanelAccountContext context, CancellationToken ct)
+    {
+        return RefuseWhenKeyRefusedAsync(() => GetAccountCoreAsync(context, ct),
+            ValueResult<PanelAccount, PanelRefusalReason>.Refused);
+    }
+
+    /// <summary>The work of <see cref="GetAccountAsync"/>.</summary>
+    /// <param name="context">The call's context, as the public method received it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The result of the call.</returns>
+    private async Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountCoreAsync(
+        PanelAccountContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryConnect(context.Server, out var connection))
+        {
+            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(UnexplainedRefusal);
+        }
+
+        var login = AccountOf(context.Service);
+        if (await FindCustomerAsync(connection, login, ct) is not { } customer)
+        {
+            return ValueResult<PanelAccount, PanelRefusalReason>.NotFound();
+        }
+
+        var subscription = await _api.FindSubscriptionAsync(connection, login, ct);
+        if (subscription.Outcome is PleskLookupOutcome.Unknown)
+        {
+            throw PleskApiException.Undecided();
+        }
+
+        return ValueResult<PanelAccount, PanelRefusalReason>.Done(new PanelAccount(
+            login, subscription.Value?.Domain,
+            customer.IsSuspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active, null, connection.BaseUrl));
+    }
+
+    /// <summary>Checks a user name and a primary domain against what the plugin can send to Plesk.</summary>
+    /// <param name="context">The names to check; a null name is not checked.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// Whether each name is accepted. A name is refused when it is blank or holds a value the XML API cannot carry
+    /// (see <see cref="PleskInputRules"/>), the same rule a create applies, so a name accepted here is never refused
+    /// for its form there. Plesk's own naming rules are not repeated, and nothing is sent to Plesk.
+    /// </returns>
+    public Task<PanelAccountNamesCheck> CheckAccountNamesAsync(PanelAccountNamesContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Task.FromResult(new PanelAccountNamesCheck(
+            context.Username is null || IsAcceptableName(context.Username),
+            context.DomainName is null || IsAcceptableName(context.DomainName)));
+    }
+
+    /// <summary>Tells whether a name is worth sending to Plesk.</summary>
+    /// <param name="name">The user name or domain.</param>
+    /// <returns><see langword="true"/> when the name is not blank and the packet can carry it.</returns>
+    private static bool IsAcceptableName(string name)
+    {
+        return !string.IsNullOrWhiteSpace(name) && PleskInputRules.IsSendable(name);
     }
 
     /// <summary>Finds the reason a create's values cannot be sent to Plesk at all.</summary>
